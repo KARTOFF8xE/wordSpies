@@ -1,8 +1,8 @@
 use actix::{Actor};
 use actix_web::{App, Error, HttpRequest, HttpResponse, HttpServer, get, web};
 use actix_web_actors::ws;
-use actix::prelude::*;
 
+use actix::prelude::*;
 mod messages;
 mod models;
 mod handlers;
@@ -24,12 +24,14 @@ struct AppState {
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
+    env_logger::init();
+
     let server_actor= ServerActor {
         games: Vec::new()
     };
 
     let server_address  = server_actor.start();
-    println!("started serverActor");
+    log::info!("started serverActor");
 
     HttpServer::new(move || App::new()
             .app_data(web::Data::new(AppState {
