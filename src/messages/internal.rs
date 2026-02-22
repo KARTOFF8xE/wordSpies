@@ -1,0 +1,30 @@
+use crate::handlers::websocket::MyWs;
+use crate::models::common::Participant;
+use actix::prelude::*;
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct InitGameRequestInternal {
+    pub requesting_actor_address: Addr<MyWs>,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct InitGameResponseInternal {
+    pub game_id: Result<usize, std::io::Error>,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct InitParticipantRequestInternal {
+    pub address: Addr<MyWs>,
+    pub game_id: usize,
+    pub part: Participant,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct InitParticipantResponseInternal {
+    pub game_id: Result<usize, std::io::Error>,
+    pub part: Participant,
+}
