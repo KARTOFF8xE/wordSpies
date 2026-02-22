@@ -18,11 +18,11 @@ impl Actor for ServerActor {
     type Context = Context<Self>;
 
     fn started(&mut self, _: &mut Self::Context) {
-        println!("Started Actor");
+        log::info!("Started Actor");
     }
 
     fn stopped(&mut self, _: &mut Self::Context) {
-        println!("Stopped Actor");
+        log::info!("Stopped Actor");
     }
 }
 
@@ -54,7 +54,7 @@ impl Handler<InitGameRequestInternal> for ServerActor {
                 ));
             }
         }
-        println!("creating new game with id: {}", counter);
+        log::info!("creating new game with id: {}", counter);
         self.games.push(Game {
             id: counter,
             participants: Vec::new(),
@@ -76,13 +76,13 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
         msg: InitParticipantRequestInternal,
         _: &mut Self::Context,
     ) -> Self::Result {
-        println!("ServerActor received RegisterParticipantMessage");
+        log::info!("ServerActor received RegisterParticipantMessage");
 
         let mut game_exists = false;
         for game in &mut self.games {
             if game.id == msg.game_id {
                 game_exists = true;
-                println!("found game with id {}. adding {:?}", msg.game_id, msg.part);
+                log::info!("found game with id {}. adding {:?}", msg.game_id, msg.part);
                 game.participants.push(match msg.part {
                     Participant::GameMaster => Participant::GameMaster,
                     Participant::Player => Participant::Player,
@@ -93,7 +93,7 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
         if !game_exists {
             let err_msg: String =
                 format!("the requested game with id {} does not exist", msg.game_id);
-            println!("{}", err_msg);
+            log::error!("{}", err_msg);
             msg.address.do_send(InitParticipantResponseInternal {
                 game_id: Err(IoError::new(ErrorKind::NotFound, err_msg.clone())),
                 part: msg.part,

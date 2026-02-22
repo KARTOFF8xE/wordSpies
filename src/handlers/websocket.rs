@@ -18,7 +18,7 @@ impl Actor for MyWs {
     type Context = ws::WebsocketContext<Self>;
 
     fn started(&mut self, _: &mut Self::Context) {
-        println!(
+        log::info!(
             "Registering new Actor at ServerActor",
         );
     }
@@ -27,7 +27,7 @@ impl Actor for MyWs {
 impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
     fn handle(&mut self, msg: Result<ws::Message, ws::ProtocolError>, ctx: &mut Self::Context) {
         if let Ok(ws::Message::Text(text)) = msg && let Ok(message) = serde_json::from_str::<Requests>(&text) {
-                println!("ws received {:?}", message);
+                log::debug!("ws received {:?}", message);
 
                 match message {
                     Requests::Ping => {
@@ -48,11 +48,11 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
                         );
                     }
                     Requests::InitGameRequest => {
-                        println!("requesting a new game");
+                        log::info!("requesting a new game");
                         self.server_address.do_send(InitGameRequestInternal{ requesting_actor_address: ctx.address() });
                     }
                     Requests::InitParticipantRequest { part, game_id } => {
-                        println!("new {:?} requests participation in game with id {}", part, game_id);
+                        log::info!("new {:?} requests participation in game with id {}", part, game_id);
                         self.server_address.do_send(
                             InitParticipantRequestInternal {
                                 address: ctx.address(),
