@@ -1,0 +1,110 @@
+use actix::{StreamHandler, Actor};
+use actix_web_actors::ws;
+use actix::prelude::*;
+
+use crate::handlers::server_actor::ServerActor;
+use crate::messages::external::{Requests, Responses};
+use crate::messages::internal::{
+    InitGameRequestInternal,
+    InitGameResponseInternal,
+    InitParticipantRequestInternal,
+    InitParticipantResponseInternal
+};
+pub struct MyWs {
+    pub server_address: Addr<ServerActor>,
+}
+
+impl Actor for MyWs {
+    type Context = ws::WebsocketContext<Self>;
+
+    fn started(&mut self, _: &mut Self::Context) {
+        println!(
+            "Registering new Actor at ServerActor",
+        );
+    }
+}
+
+impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
+    fn handle(&mut self, msg: Result<ws::Message, ws::ProtocolError>, ctx: &mut Self::Context) {
+        if let Ok(ws::Message::Text(text)) = msg && let Ok(message) = serde_json::from_str::<Requests>(&text) {
+                println!("ws received {:?}", message);
+
+                match message {
+                    Requests::Ping => {
+                        ctx.text(
+                            serde_json::to_string(&Responses::ServerNotice {
+                                text: "Pong".into(),
+                            })
+                            .unwrap(),
+                        );
+                    }
+                    Requests::Hello { name } => {
+                        let greet: String = "Hello ".to_string() + &name;
+                        ctx.text(
+                            serde_json::to_string(&Responses::ServerNotice {
+                                text: greet,
+                            })
+                            .unwrap(),
+                        );
+                    }
+                    Requests::InitGameRequest => {
+                        println!("requesting a new game");
+                        self.server_address.do_send(InitGameRequestInternal{ requesting_actor_address: ctx.address() });
+                    }
+                    Requests::InitParticipantRequest { part, game_id } => {
+                        println!("new {:?} requests participation in game with id {}", part, game_id);
+                        self.server_address.do_send(
+                            InitParticipantRequestInternal {
+                                address: ctx.address(),
+                                game_id,
+                                part
+                            }
+                        );
+                    }
+                }
+            }
+
+    }
+}
+
+impl Handler<InitGameResponseInternal> for MyWs {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: InitGameResponseInternal, ctx: &mut Self::Context) -> Self::Result {
+        match  msg.game_id {
+            Err(err) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::ErrorResponse { text: err.to_string() }).unwrap()
+                );
+            }
+            Ok(game_id) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::InitGameResponse { game_id }).unwrap()
+                );
+            }
+        };
+
+        Ok(true)
+    }
+}
+
+impl Handler<InitParticipantResponseInternal> for MyWs {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: InitParticipantResponseInternal, ctx: &mut Self::Context) -> Self::Result {
+        match msg.game_id {
+            Err(err) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::ErrorResponse { text: err.to_string() }).unwrap()
+                );
+            }
+            Ok(game_id) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::InitParticipantResponse { game_id, part: msg.part }).unwrap()
+                );
+            }
+        }
+
+        Ok(true)
+    }
+}
