@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub enum Requests {
     Ping,
     Hello { name: String },
-    InitGameRequest,
+    InitGameRequest { team_count: usize },
     InitParticipantRequest { part: Participant, game_id: usize },
 }
 
