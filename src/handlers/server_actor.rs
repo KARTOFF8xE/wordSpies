@@ -5,7 +5,9 @@ use std::io::{Error as IoError, ErrorKind};
 use crate::messages::internal::{
     GetGameViewInternal, GetGameViewResponseInternal, InitGameRequestInternal,
     InitGameResponseInternal, InitParticipantRequestInternal, InitParticipantResponseInternal,
-    LeaveParticipantInternal, ParticipantJoinView, SubmitClueInternal, SubmitClueResponseInternal,
+    LeaveParticipantInternal, ParticipantJoinView, SkipTurnInternal, SkipTurnResponseInternal,
+    SubmitClueInternal, SubmitClueResponseInternal, SubmitGuessInternal,
+    SubmitGuessResponseInternal,
 };
 use crate::models::common::{Game, GameState, Participant};
 
@@ -197,6 +199,59 @@ impl Handler<SubmitClueInternal> for ServerActor {
         msg.address.do_send(SubmitClueResponseInternal {
             result: Ok(game.view_for(&Participant::GameMaster)),
         });
+        Ok(true)
+    }
+}
+
+impl Handler<SubmitGuessInternal> for ServerActor {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: SubmitGuessInternal, _: &mut Self::Context) -> Self::Result {
+        let Some(game) = self.games.iter_mut().find(|game| game.id == msg.game_id) else {
+            msg.address.do_send(SubmitGuessResponseInternal {
+                result: Err(IoError::new(
+                    ErrorKind::NotFound,
+                    format!("the requested game with id {} does not exist", msg.game_id),
+                )),
+            });
+            return Ok(true);
+        };
+
+        let result = game
+            .submit_guess(msg.participant_id, msg.field_index)
+            .map_err(|err| IoError::new(ErrorKind::InvalidInput, err.to_string()))
+            .and_then(|outcome| {
+                game.view_for_participant(msg.participant_id)
+                    .map(|view| (outcome, view))
+                    .map_err(|err| IoError::new(ErrorKind::PermissionDenied, err.to_string()))
+            });
+        msg.address.do_send(SubmitGuessResponseInternal { result });
+        Ok(true)
+    }
+}
+
+impl Handler<SkipTurnInternal> for ServerActor {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: SkipTurnInternal, _: &mut Self::Context) -> Self::Result {
+        let Some(game) = self.games.iter_mut().find(|game| game.id == msg.game_id) else {
+            msg.address.do_send(SkipTurnResponseInternal {
+                result: Err(IoError::new(
+                    ErrorKind::NotFound,
+                    format!("the requested game with id {} does not exist", msg.game_id),
+                )),
+            });
+            return Ok(true);
+        };
+
+        let result = game
+            .skip_turn(msg.participant_id)
+            .map_err(|err| IoError::new(ErrorKind::InvalidInput, err.to_string()))
+            .and_then(|()| {
+                game.view_for_participant(msg.participant_id)
+                    .map_err(|err| IoError::new(ErrorKind::PermissionDenied, err.to_string()))
+            });
+        msg.address.do_send(SkipTurnResponseInternal { result });
         Ok(true)
     }
 }

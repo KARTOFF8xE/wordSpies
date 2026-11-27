@@ -97,12 +97,14 @@ impl std::error::Error for GameJoinError {}
 pub enum TurnError {
     ParticipantNotOnline,
     TeamLeaderRequired,
+    PlayerRequired,
     GameFinished,
     WrongTeam { expected: TeamId, actual: TeamId },
     ClueAlreadySubmitted,
     EmptyClue,
     InvalidWordCount,
     NoActiveTurn,
+    InvalidField(u32),
 }
 
 impl std::fmt::Display for TurnError {
@@ -110,6 +112,7 @@ impl std::fmt::Display for TurnError {
         match self {
             Self::ParticipantNotOnline => write!(f, "participant is not online in this game"),
             Self::TeamLeaderRequired => write!(f, "only a team leader can submit a clue"),
+            Self::PlayerRequired => write!(f, "only a player can submit a guess"),
             Self::GameFinished => write!(f, "the game is already finished"),
             Self::WrongTeam { expected, actual } => write!(
                 f,
@@ -120,6 +123,7 @@ impl std::fmt::Display for TurnError {
             Self::EmptyClue => write!(f, "clue must not be empty"),
             Self::InvalidWordCount => write!(f, "clue word count must be a positive number"),
             Self::NoActiveTurn => write!(f, "there is no active turn to end"),
+            Self::InvalidField(index) => write!(f, "field {index} does not exist"),
         }
     }
 }
@@ -158,8 +162,21 @@ pub struct Field {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GamePhase {
     Lobby,
-    InProgress { active_team: TeamId },
-    Finished { winner: Option<TeamId> },
+    InProgress {
+        active_team: TeamId,
+    },
+    Finished {
+        winners: Vec<TeamId>,
+        losing_team: Option<TeamId>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GuessOutcome {
+    Correct,
+    Incorrect,
+    Assassin,
+    Ignored,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,6 +324,94 @@ impl GameState {
             active_team: next_team,
         };
         Ok(next_team)
+    }
+
+    pub fn skip_turn(&mut self, team_id: TeamId) -> Result<(), TurnError> {
+        if matches!(self.phase, GamePhase::Finished { .. }) {
+            return Err(TurnError::GameFinished);
+        }
+
+        let turn = self.current_turn.as_ref().ok_or(TurnError::NoActiveTurn)?;
+        if turn.team_id != team_id {
+            return Err(TurnError::WrongTeam {
+                expected: turn.team_id,
+                actual: team_id,
+            });
+        }
+
+        self.advance_turn().map(|_| ())
+    }
+
+    pub fn guess(&mut self, team_id: TeamId, field_index: u32) -> Result<GuessOutcome, TurnError> {
+        if matches!(self.phase, GamePhase::Finished { .. }) {
+            return Err(TurnError::GameFinished);
+        }
+
+        let turn = self.current_turn.as_ref().ok_or(TurnError::NoActiveTurn)?;
+        if turn.team_id != team_id {
+            return Err(TurnError::WrongTeam {
+                expected: turn.team_id,
+                actual: team_id,
+            });
+        }
+
+        let field = self
+            .fields
+            .iter_mut()
+            .find(|field| field.index == field_index)
+            .ok_or(TurnError::InvalidField(field_index))?;
+        if field.revealed {
+            return Ok(GuessOutcome::Ignored);
+        }
+
+        field.revealed = true;
+        let assignment = field.assignment.clone();
+        match assignment {
+            FieldAssignment::Team(assigned_team) if assigned_team == team_id => {
+                let turn = self
+                    .current_turn
+                    .as_mut()
+                    .expect("active turn was validated");
+                turn.guesses_remaining -= 1;
+                let team = self
+                    .teams
+                    .iter_mut()
+                    .find(|team| team.id == team_id)
+                    .expect("team assignments always reference an existing team");
+                team.score += 1;
+
+                if self.fields.iter().all(|field| {
+                    field.assignment != FieldAssignment::Team(team_id) || field.revealed
+                }) {
+                    self.finish_with_winners(vec![team_id], None);
+                } else if turn.guesses_remaining == 0 {
+                    self.advance_turn()?;
+                }
+                Ok(GuessOutcome::Correct)
+            }
+            FieldAssignment::Team(_) | FieldAssignment::Neutral => {
+                self.advance_turn()?;
+                Ok(GuessOutcome::Incorrect)
+            }
+            FieldAssignment::Assassin => {
+                let winners = self
+                    .teams
+                    .iter()
+                    .map(|team| team.id)
+                    .filter(|&other_team| other_team != team_id)
+                    .collect();
+                self.finish_with_winners(winners, Some(team_id));
+                Ok(GuessOutcome::Assassin)
+            }
+        }
+    }
+
+    fn finish_with_winners(&mut self, winners: Vec<TeamId>, losing_team: Option<TeamId>) {
+        self.current_turn = None;
+        self.phase = GamePhase::Finished {
+            winners,
+            losing_team,
+        };
     }
 
     pub fn team_card_counts(&self) -> Vec<usize> {
@@ -479,6 +584,37 @@ impl Game {
         let team_id = participant.team_id;
 
         self.state.submit_clue(team_id, clue, word_count)
+    }
+
+    pub fn submit_guess(
+        &mut self,
+        participant_id: ParticipantId,
+        field_index: u32,
+    ) -> Result<GuessOutcome, TurnError> {
+        let participant = self
+            .participants
+            .iter()
+            .find(|participant| participant.id == participant_id && participant.online)
+            .ok_or(TurnError::ParticipantNotOnline)?;
+        if participant.role != Participant::Player {
+            return Err(TurnError::PlayerRequired);
+        }
+        let team_id = participant.team_id;
+
+        self.state.guess(team_id, field_index)
+    }
+
+    pub fn skip_turn(&mut self, participant_id: ParticipantId) -> Result<(), TurnError> {
+        let participant = self
+            .participants
+            .iter()
+            .find(|participant| participant.id == participant_id && participant.online)
+            .ok_or(TurnError::ParticipantNotOnline)?;
+        if participant.role != Participant::Player {
+            return Err(TurnError::PlayerRequired);
+        }
+
+        self.state.skip_turn(participant.team_id)
     }
 
     pub fn view_for_participant(

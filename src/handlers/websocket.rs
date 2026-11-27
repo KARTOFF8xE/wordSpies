@@ -7,7 +7,8 @@ use crate::messages::external::{Requests, Responses};
 use crate::messages::internal::{
     GetGameViewInternal, GetGameViewResponseInternal, InitGameRequestInternal,
     InitGameResponseInternal, InitParticipantRequestInternal, InitParticipantResponseInternal,
-    LeaveParticipantInternal, SubmitClueInternal, SubmitClueResponseInternal,
+    LeaveParticipantInternal, SkipTurnInternal, SkipTurnResponseInternal, SubmitClueInternal,
+    SubmitClueResponseInternal, SubmitGuessInternal, SubmitGuessResponseInternal,
 };
 use crate::models::common::ParticipantId;
 pub struct MyWs {
@@ -138,6 +139,64 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
                             word_count,
                         });
                     }
+                    Requests::SubmitGuessRequest {
+                        game_id,
+                        field_index,
+                    } => {
+                        let Some((joined_game_id, participant_id)) = self.participant_session
+                        else {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "join a game before submitting a guess".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        };
+                        if joined_game_id != game_id {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "this WebSocket has joined a different game".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        }
+
+                        self.server_address.do_send(SubmitGuessInternal {
+                            address: ctx.address(),
+                            game_id,
+                            participant_id,
+                            field_index,
+                        });
+                    }
+                    Requests::SkipTurnRequest { game_id } => {
+                        let Some((joined_game_id, participant_id)) = self.participant_session
+                        else {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "join a game before skipping the turn".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        };
+                        if joined_game_id != game_id {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "this WebSocket has joined a different game".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        }
+
+                        self.server_address.do_send(SkipTurnInternal {
+                            address: ctx.address(),
+                            game_id,
+                            participant_id,
+                        });
+                    }
                     Requests::GetGameViewRequest { game_id } => {
                         let Some((joined_game_id, participant_id)) = self.participant_session
                         else {
@@ -251,6 +310,57 @@ impl Handler<SubmitClueResponseInternal> for MyWs {
             }
             Ok(view) => {
                 ctx.text(serde_json::to_string(&Responses::SubmitClueResponse { view }).unwrap());
+            }
+        }
+
+        Ok(true)
+    }
+}
+
+impl Handler<SubmitGuessResponseInternal> for MyWs {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(
+        &mut self,
+        msg: SubmitGuessResponseInternal,
+        ctx: &mut Self::Context,
+    ) -> Self::Result {
+        match msg.result {
+            Err(err) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::ErrorResponse {
+                        text: err.to_string(),
+                    })
+                    .unwrap(),
+                );
+            }
+            Ok((outcome, view)) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::SubmitGuessResponse { outcome, view })
+                        .unwrap(),
+                );
+            }
+        }
+
+        Ok(true)
+    }
+}
+
+impl Handler<SkipTurnResponseInternal> for MyWs {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: SkipTurnResponseInternal, ctx: &mut Self::Context) -> Self::Result {
+        match msg.result {
+            Err(err) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::ErrorResponse {
+                        text: err.to_string(),
+                    })
+                    .unwrap(),
+                );
+            }
+            Ok(view) => {
+                ctx.text(serde_json::to_string(&Responses::SkipTurnResponse { view }).unwrap());
             }
         }
 

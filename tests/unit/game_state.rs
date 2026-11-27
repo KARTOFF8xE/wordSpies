@@ -2,6 +2,39 @@ use super::*;
 use std::collections::HashSet;
 use std::io::Cursor;
 
+fn game_with_active_turn(assignments: Vec<FieldAssignment>) -> (Game, ParticipantId) {
+    let mut state = GameState::with_setup(3, 5, 5, 6, false).unwrap();
+    state.fields = assignments
+        .into_iter()
+        .enumerate()
+        .map(|(index, assignment)| Field {
+            index: index as u32,
+            word: format!("word-{index}"),
+            assignment,
+            revealed: false,
+        })
+        .collect();
+    state.current_turn = Some(TurnState {
+        team_id: TeamId(0),
+        clue: "test".into(),
+        word_count: 2,
+        guesses_remaining: 3,
+    });
+    state.phase = GamePhase::InProgress {
+        active_team: TeamId(0),
+    };
+
+    let mut game = Game {
+        id: 7,
+        participants: Vec::new(),
+        state,
+    };
+    let player_id = game
+        .add_participant(Participant::Player, TeamId(0))
+        .unwrap();
+    (game, player_id)
+}
+
 #[test]
 fn game_setup_assigns_colors_and_extra_cards_to_first_half_of_teams() {
     let mut state = GameState::with_setup(4, 6, 5, 6, false).unwrap();
@@ -239,6 +272,136 @@ fn clue_requires_nonempty_text_and_positive_word_count() {
 }
 
 #[test]
+fn correct_guess_reveals_card_and_reduces_remaining_guesses() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Neutral,
+    ]);
+
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Correct));
+    assert!(game.state.fields[0].revealed);
+    assert_eq!(
+        game.state.current_turn.as_ref().unwrap().guesses_remaining,
+        2
+    );
+    assert_eq!(game.state.teams()[0].score, 1);
+    assert_eq!(game.state.next_team(), Some(TeamId(0)));
+}
+
+#[test]
+fn clicking_a_revealed_card_is_ignored_without_changing_game_state() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Neutral,
+    ]);
+
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Correct));
+    let state_after_first_guess = game.state.clone();
+
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Ignored));
+    assert_eq!(game.state, state_after_first_guess);
+}
+
+#[test]
+fn a_neutral_or_opponent_card_ends_the_active_turn() {
+    for assignment in [FieldAssignment::Neutral, FieldAssignment::Team(TeamId(1))] {
+        let (mut game, player_id) =
+            game_with_active_turn(vec![assignment, FieldAssignment::Team(TeamId(0))]);
+
+        assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Incorrect));
+        assert!(game.state.fields[0].revealed);
+        assert!(game.state.current_turn.is_none());
+        assert_eq!(game.state.next_team(), Some(TeamId(1)));
+    }
+}
+
+#[test]
+fn assassin_ends_game_and_all_other_teams_win() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Assassin,
+        FieldAssignment::Team(TeamId(0)),
+    ]);
+
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Assassin));
+    assert!(game.state.fields[0].revealed);
+    assert!(game.state.current_turn.is_none());
+    assert_eq!(game.state.next_team(), None);
+    assert_eq!(
+        game.state.phase,
+        GamePhase::Finished {
+            winners: vec![TeamId(1), TeamId(2)],
+            losing_team: Some(TeamId(0)),
+        }
+    );
+}
+
+#[test]
+fn revealing_all_own_cards_wins_and_exhausting_guesses_ends_turn() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Neutral,
+    ]);
+
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Correct));
+    assert_eq!(
+        game.state.phase,
+        GamePhase::Finished {
+            winners: vec![TeamId(0)],
+            losing_team: None,
+        }
+    );
+
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Team(TeamId(0)),
+    ]);
+    game.state.current_turn.as_mut().unwrap().guesses_remaining = 1;
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Correct));
+    assert!(game.state.current_turn.is_none());
+    assert_eq!(game.state.next_team(), Some(TeamId(1)));
+}
+
+#[test]
+fn active_team_player_can_skip_without_revealing_a_card() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Neutral,
+    ]);
+    let fields_before_skip = game.state.fields.clone();
+
+    assert_eq!(game.skip_turn(player_id), Ok(()));
+    assert_eq!(game.state.fields, fields_before_skip);
+    assert!(game.state.current_turn.is_none());
+    assert_eq!(game.state.next_team(), Some(TeamId(1)));
+}
+
+#[test]
+fn only_a_player_from_the_active_team_can_skip() {
+    let (mut game, _) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Neutral,
+    ]);
+    let other_team_player = game
+        .add_participant(Participant::Player, TeamId(1))
+        .unwrap();
+    let game_master = game
+        .add_participant(Participant::GameMaster, TeamId(0))
+        .unwrap();
+
+    assert_eq!(
+        game.skip_turn(other_team_player),
+        Err(TurnError::WrongTeam {
+            expected: TeamId(0),
+            actual: TeamId(1),
+        })
+    );
+    assert_eq!(game.skip_turn(game_master), Err(TurnError::PlayerRequired));
+    assert!(game.state.current_turn.is_some());
+}
+
+#[test]
 fn word_list_loader_returns_unique_non_affix_lemmas() {
     let source = Cursor::new(
         "Lemma,URL,Wortart\nStern,url,Substantiv\n-weise,url,Affix\nMond,url,Substantiv\nStern,url,Substantiv\nEC-Karte,url,Substantiv\n",
@@ -325,5 +488,28 @@ fn participant_join_request_includes_team_id() {
     assert_eq!(
         serde_json::to_string(&request).unwrap(),
         r#"{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":7,"team_id":1}}"#
+    );
+}
+
+#[test]
+fn guess_request_includes_field_index() {
+    let request = crate::messages::external::Requests::SubmitGuessRequest {
+        game_id: 7,
+        field_index: 12,
+    };
+
+    assert_eq!(
+        serde_json::to_string(&request).unwrap(),
+        r#"{"type":"SubmitGuessRequest","payload":{"game_id":7,"field_index":12}}"#
+    );
+}
+
+#[test]
+fn skip_turn_request_includes_game_id() {
+    let request = crate::messages::external::Requests::SkipTurnRequest { game_id: 7 };
+
+    assert_eq!(
+        serde_json::to_string(&request).unwrap(),
+        r#"{"type":"SkipTurnRequest","payload":{"game_id":7}}"#
     );
 }

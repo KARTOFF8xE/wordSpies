@@ -1,4 +1,4 @@
-use crate::models::common::{GameView, Participant, TeamId};
+use crate::models::common::{GameView, GuessOutcome, Participant, TeamId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -25,6 +25,13 @@ pub enum Requests {
         clue: String,
         word_count: u32,
     },
+    SubmitGuessRequest {
+        game_id: usize,
+        field_index: u32,
+    },
+    SkipTurnRequest {
+        game_id: usize,
+    },
     GetGameViewRequest {
         game_id: usize,
     },
@@ -46,6 +53,13 @@ pub enum Responses {
         view: GameView,
     },
     SubmitClueResponse {
+        view: GameView,
+    },
+    SubmitGuessResponse {
+        outcome: GuessOutcome,
+        view: GameView,
+    },
+    SkipTurnResponse {
         view: GameView,
     },
     GetGameViewResponse {
