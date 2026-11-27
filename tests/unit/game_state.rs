@@ -1,4 +1,6 @@
 use super::*;
+use std::collections::HashSet;
+use std::io::Cursor;
 
 #[test]
 fn game_setup_assigns_colors_and_extra_cards_to_first_half_of_teams() {
@@ -22,11 +24,57 @@ fn game_setup_assigns_colors_and_extra_cards_to_first_half_of_teams() {
 
 #[test]
 fn game_setup_reproduces_classic_two_team_board() {
-    let state = GameState::with_setup(2, 5, 5, 8, false).unwrap();
+    let mut state = GameState::with_setup(2, 5, 5, 8, false).unwrap();
 
     assert_eq!(state.team_card_counts(), vec![9, 8]);
     assert_eq!(state.neutral_card_count(), 7);
     assert_eq!(state.black_card_count(), 1);
+
+    let words = (0..25).map(|index| format!("word-{index}")).collect();
+    state.deal_words(words).unwrap();
+
+    assert_eq!(state.fields.len(), 25);
+    assert_eq!(
+        state
+            .fields
+            .iter()
+            .filter(|field| field.assignment == FieldAssignment::Team(TeamId(0)))
+            .count(),
+        9
+    );
+    assert_eq!(
+        state
+            .fields
+            .iter()
+            .filter(|field| field.assignment == FieldAssignment::Team(TeamId(1)))
+            .count(),
+        8
+    );
+    assert_eq!(
+        state
+            .fields
+            .iter()
+            .filter(|field| field.assignment == FieldAssignment::Neutral)
+            .count(),
+        7
+    );
+    assert_eq!(
+        state
+            .fields
+            .iter()
+            .filter(|field| field.assignment == FieldAssignment::Assassin)
+            .count(),
+        1
+    );
+    assert_eq!(
+        state
+            .fields
+            .iter()
+            .map(|field| field.word.as_str())
+            .collect::<HashSet<_>>()
+            .len(),
+        25
+    );
 }
 
 #[test]
@@ -41,10 +89,48 @@ fn game_setup_supports_three_teams_on_rectangular_board() {
 
 #[test]
 fn hardcore_turns_every_neutral_card_into_an_assassin() {
-    let state = GameState::with_setup(4, 6, 5, 6, true).unwrap();
+    let mut state = GameState::with_setup(4, 6, 5, 6, true).unwrap();
 
     assert_eq!(state.neutral_card_count(), 0);
     assert_eq!(state.black_card_count(), 4);
+
+    let words = (0..30).map(|index| format!("word-{index}")).collect();
+    state.deal_words(words).unwrap();
+    assert_eq!(
+        state
+            .fields
+            .iter()
+            .filter(|field| field.assignment == FieldAssignment::Assassin)
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn word_list_loader_returns_unique_non_affix_lemmas() {
+    let source = Cursor::new(
+        "Lemma,URL,Wortart\nStern,url,Substantiv\n-weise,url,Affix\nMond,url,Substantiv\nStern,url,Substantiv\nEC-Karte,url,Substantiv\n",
+    );
+
+    let words = crate::wordlist::random_words_from_reader(source, 3).unwrap();
+
+    assert_eq!(
+        words.into_iter().collect::<HashSet<_>>(),
+        HashSet::from(["Stern".into(), "Mond".into(), "EC-Karte".into()])
+    );
+}
+
+#[test]
+fn word_list_loader_reports_when_there_are_not_enough_unique_words() {
+    let source = Cursor::new("Lemma,Wortart\nStern,Substantiv\nStern,Substantiv\n");
+
+    assert!(matches!(
+        crate::wordlist::random_words_from_reader(source, 2),
+        Err(crate::wordlist::WordListError::NotEnoughWords {
+            required: 2,
+            available: 1
+        })
+    ));
 }
 
 #[test]

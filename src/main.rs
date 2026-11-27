@@ -6,6 +6,7 @@ use actix::prelude::*;
 mod handlers;
 mod messages;
 mod models;
+mod wordlist;
 use crate::handlers::server_actor::ServerActor;
 use crate::handlers::websocket::MyWs;
 

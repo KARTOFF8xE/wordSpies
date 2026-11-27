@@ -1,3 +1,4 @@
+use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +36,7 @@ pub enum GameSetupError {
     TooFewCardsPerTeam(usize),
     BoardTooSmall { required: usize, available: usize },
     TeamLimitReached,
+    WrongWordCount { expected: usize, actual: usize },
 }
 
 impl std::fmt::Display for GameSetupError {
@@ -60,6 +62,9 @@ impl std::fmt::Display for GameSetupError {
                 "board needs at least {required} cells for team cards and one assassin, but has {available}"
             ),
             Self::TeamLimitReached => write!(f, "a game can have at most four teams"),
+            Self::WrongWordCount { expected, actual } => {
+                write!(f, "expected {expected} words for the board, got {actual}")
+            }
         }
     }
 }
@@ -198,6 +203,47 @@ impl GameState {
 
     fn remaining_unassigned_cards(&self) -> usize {
         self.board.total_cards() - self.team_card_counts().iter().sum::<usize>() - 1
+    }
+
+    pub fn deal_words(&mut self, words: Vec<String>) -> Result<(), GameSetupError> {
+        let expected = self.board.total_cards();
+        if words.len() != expected {
+            return Err(GameSetupError::WrongWordCount {
+                expected,
+                actual: words.len(),
+            });
+        }
+
+        let mut assignments = Vec::with_capacity(expected);
+        for (team, card_count) in self.teams.iter().zip(self.team_card_counts()) {
+            assignments.extend(std::iter::repeat_n(
+                FieldAssignment::Team(team.id),
+                card_count,
+            ));
+        }
+        assignments.extend(std::iter::repeat_n(
+            FieldAssignment::Neutral,
+            self.neutral_card_count(),
+        ));
+        assignments.extend(std::iter::repeat_n(
+            FieldAssignment::Assassin,
+            self.black_card_count(),
+        ));
+        assignments.shuffle(&mut rand::rng());
+
+        self.fields = words
+            .into_iter()
+            .zip(assignments)
+            .enumerate()
+            .map(|(index, (word, assignment))| Field {
+                index: index as u32,
+                word,
+                assignment,
+                revealed: false,
+            })
+            .collect();
+
+        Ok(())
     }
 
     pub fn teams(&self) -> &[Team] {
