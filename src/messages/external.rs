@@ -5,9 +5,20 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "type", content = "payload")]
 pub enum Requests {
     Ping,
-    Hello { name: String },
-    InitGameRequest { team_count: usize },
-    InitParticipantRequest { part: Participant, game_id: usize },
+    Hello {
+        name: String,
+    },
+    InitGameRequest {
+        team_count: usize,
+        width: usize,
+        height: usize,
+        cards_per_team: usize,
+        hardcore: bool,
+    },
+    InitParticipantRequest {
+        part: Participant,
+        game_id: usize,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]

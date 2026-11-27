@@ -30,7 +30,13 @@ impl Handler<InitGameRequestInternal> for ServerActor {
     type Result = Result<bool, std::io::Error>;
 
     fn handle(&mut self, msg: InitGameRequestInternal, _: &mut Self::Context) -> Self::Result {
-        let state = match GameState::with_team_count(msg.team_count) {
+        let state = match GameState::with_setup(
+            msg.team_count,
+            msg.width,
+            msg.height,
+            msg.cards_per_team,
+            msg.hardcore,
+        ) {
             Ok(state) => state,
             Err(err) => {
                 msg.requesting_actor_address

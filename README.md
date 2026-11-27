@@ -59,14 +59,20 @@ without a board. A game state can hold fields assigned to any team, neutral or
 the assassin. The phase is either `Lobby`, `InProgress` with an active team, or
 `Finished` with an optional winner.
 
-When creating a game, the client chooses between two and four teams. Teams are
-created with fixed colors (blue, red, green, yellow) assigned in that order.
+When creating a game, the client chooses between two and four teams, board
+width and height (each 5–7), and the base number of cards per team (at least
+six). The first half of the teams, rounded down, receive one extra card. Teams
+are assigned fixed colors (blue, red, green, yellow) in turn order.
+
+At least one cell is reserved for the assassin. Remaining cells are neutral,
+or all become assassin cards in hardcore mode. Setup is rejected if the chosen
+team cards do not leave room for an assassin.
 
 This is currently only the lobby setup. Word selection, turn handling, win
 conditions, and broadcasting game updates are not implemented.
 
 Create a game by sending a WebSocket request such as
-`{"type":"InitGameRequest","payload":{"team_count":3}}`.
+`{"type":"InitGameRequest","payload":{"team_count":3,"width":6,"height":7,"cards_per_team":6,"hardcore":false}}`.
 
 ## Docker
 

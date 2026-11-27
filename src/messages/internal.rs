@@ -7,6 +7,10 @@ use actix::prelude::*;
 pub struct InitGameRequestInternal {
     pub requesting_actor_address: Addr<MyWs>,
     pub team_count: usize,
+    pub width: usize,
+    pub height: usize,
+    pub cards_per_team: usize,
+    pub hardcore: bool,
 }
 
 #[derive(Message, Debug)]
