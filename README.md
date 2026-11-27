@@ -49,12 +49,18 @@ sequenceDiagram
 
 ```
 
-* blue has always 9 words, red only 8. But blue always starts
+In the classic two-team setup, the starting team has one extra word and starts
+the game.
 
-## Objects
-    * RequestGame {}
-    * Field { index: u32, word: String }
-    * Game { Fields: Vec<Field>, RedPoints: u16, BluePoints: u16, Turn: State }
+## Current game state model
 
-## Enum
-    * State { BluesTurn, RedsTurn }
+Each game starts in the lobby with an empty state. A game state can hold a
+list of teams, an explicit turn order, and fields assigned to any team, neutral
+or the assassin. The phase is either `Lobby`, `InProgress` with an active team,
+or `Finished` with an optional winner.
+
+Teams are created with one of four fixed colors (blue, red, green, yellow).
+Colors are assigned in that order, and creating a fifth team is rejected.
+
+This is currently only the data model. Word selection, team setup, turn
+handling, win conditions, and broadcasting game updates are not implemented.
