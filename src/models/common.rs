@@ -116,5 +116,5 @@ pub struct Game {
 }
 
 #[cfg(test)]
-#[path = "../../tests/game_state.rs"]
+#[path = "../../tests/unit/game_state.rs"]
 mod tests;
