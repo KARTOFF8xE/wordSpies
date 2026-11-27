@@ -6,6 +6,7 @@ use actix::prelude::*;
 #[rtype(result = "Result<bool, std::io::Error>")]
 pub struct InitGameRequestInternal {
     pub requesting_actor_address: Addr<MyWs>,
+    pub team_count: usize,
 }
 
 #[derive(Message, Debug)]

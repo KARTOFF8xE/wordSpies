@@ -54,16 +54,19 @@ the game.
 
 ## Current game state model
 
-Each game starts in the lobby with an empty state. A game state can hold a
-list of teams, an explicit turn order, and fields assigned to any team, neutral
-or the assassin. The phase is either `Lobby`, `InProgress` with an active team,
-or `Finished` with an optional winner.
+Each game starts in the lobby with its teams and turn order configured, but
+without a board. A game state can hold fields assigned to any team, neutral or
+the assassin. The phase is either `Lobby`, `InProgress` with an active team, or
+`Finished` with an optional winner.
 
-Teams are created with one of four fixed colors (blue, red, green, yellow).
-Colors are assigned in that order, and creating a fifth team is rejected.
+When creating a game, the client chooses between two and four teams. Teams are
+created with fixed colors (blue, red, green, yellow) assigned in that order.
 
-This is currently only the data model. Word selection, team setup, turn
-handling, win conditions, and broadcasting game updates are not implemented.
+This is currently only the lobby setup. Word selection, turn handling, win
+conditions, and broadcasting game updates are not implemented.
+
+Create a game by sending a WebSocket request such as
+`{"type":"InitGameRequest","payload":{"team_count":3}}`.
 
 ## Docker
 

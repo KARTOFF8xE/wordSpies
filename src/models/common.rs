@@ -17,10 +17,6 @@ pub enum TeamColor {
     Yellow,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "team setup is not wired into the server yet")
-)]
 impl TeamColor {
     pub const ALL: [Self; 4] = [Self::Blue, Self::Red, Self::Green, Self::Yellow];
 }
@@ -32,18 +28,18 @@ pub struct Team {
     pub score: u16,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "team setup is not wired into the server yet")
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamCreationError {
+    InvalidTeamCount(usize),
     TeamLimitReached,
 }
 
 impl std::fmt::Display for TeamCreationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::InvalidTeamCount(count) => {
+                write!(f, "team count must be between 2 and 4, got {count}")
+            }
             Self::TeamLimitReached => write!(f, "a game can have at most four teams"),
         }
     }
@@ -83,10 +79,25 @@ pub struct GameState {
 
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "team setup is not wired into the server yet")
+    expect(dead_code, reason = "team access is used by the lobby setup")
 )]
 impl GameState {
+    pub const MIN_TEAMS: usize = 2;
     pub const MAX_TEAMS: usize = TeamColor::ALL.len();
+
+    pub fn with_team_count(team_count: usize) -> Result<Self, TeamCreationError> {
+        if !(Self::MIN_TEAMS..=Self::MAX_TEAMS).contains(&team_count) {
+            return Err(TeamCreationError::InvalidTeamCount(team_count));
+        }
+
+        let mut state = Self::default();
+        for _ in 0..team_count {
+            let team_id = state.add_team()?;
+            state.turn_order.push(team_id);
+        }
+
+        Ok(state)
+    }
 
     pub fn teams(&self) -> &[Team] {
         &self.teams

@@ -47,3 +47,41 @@ fn game_state_supports_more_than_two_teams() {
 
     assert_eq!(decoded, state);
 }
+
+#[test]
+fn game_creation_configures_requested_team_count_and_order() {
+    let state = GameState::with_team_count(3).unwrap();
+
+    assert_eq!(state.teams().len(), 3);
+    assert_eq!(state.turn_order, vec![TeamId(0), TeamId(1), TeamId(2)]);
+    assert_eq!(
+        state
+            .teams()
+            .iter()
+            .map(|team| team.color)
+            .collect::<Vec<_>>(),
+        vec![TeamColor::Blue, TeamColor::Red, TeamColor::Green]
+    );
+}
+
+#[test]
+fn game_creation_rejects_team_counts_outside_two_to_four() {
+    assert_eq!(
+        GameState::with_team_count(1),
+        Err(TeamCreationError::InvalidTeamCount(1))
+    );
+    assert_eq!(
+        GameState::with_team_count(5),
+        Err(TeamCreationError::InvalidTeamCount(5))
+    );
+}
+
+#[test]
+fn init_game_request_includes_team_count() {
+    let request = crate::messages::external::Requests::InitGameRequest { team_count: 3 };
+
+    assert_eq!(
+        serde_json::to_string(&request).unwrap(),
+        r#"{"type":"InitGameRequest","payload":{"team_count":3}}"#
+    );
+}

@@ -30,6 +30,17 @@ impl Handler<InitGameRequestInternal> for ServerActor {
     type Result = Result<bool, std::io::Error>;
 
     fn handle(&mut self, msg: InitGameRequestInternal, _: &mut Self::Context) -> Self::Result {
+        let state = match GameState::with_team_count(msg.team_count) {
+            Ok(state) => state,
+            Err(err) => {
+                msg.requesting_actor_address
+                    .do_send(InitGameResponseInternal {
+                        game_id: Err(IoError::new(ErrorKind::InvalidInput, err.to_string())),
+                    });
+                return Ok(true);
+            }
+        };
+
         let mut counter: usize = 0;
         let mut id_already_exists: bool;
 
@@ -58,7 +69,7 @@ impl Handler<InitGameRequestInternal> for ServerActor {
         self.games.push(Game {
             id: counter,
             participants: Vec::new(),
-            state: GameState::default(),
+            state,
         });
 
         msg.requesting_actor_address
