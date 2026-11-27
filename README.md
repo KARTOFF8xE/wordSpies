@@ -68,8 +68,13 @@ At least one cell is reserved for the assassin. Remaining cells are neutral,
 or all become assassin cards in hardcore mode. Setup is rejected if the chosen
 team cards do not leave room for an assassin.
 
-This is currently only the lobby setup. Word selection, turn handling, win
-conditions, and broadcasting game updates are not implemented.
+At game creation, unique lemmas are read from `wordlist/words.csv`, shuffled,
+and the first entries needed to fill the board are used. Affixes and duplicate
+lemmas are excluded. Team, neutral, and assassin assignments are then shuffled
+across the selected words.
+
+Turn handling, win conditions, and broadcasting game updates are not
+implemented yet.
 
 Create a game by sending a WebSocket request such as
 `{"type":"InitGameRequest","payload":{"team_count":3,"width":6,"height":7,"cards_per_team":6,"hardcore":false}}`.

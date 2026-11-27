@@ -30,7 +30,7 @@ impl Handler<InitGameRequestInternal> for ServerActor {
     type Result = Result<bool, std::io::Error>;
 
     fn handle(&mut self, msg: InitGameRequestInternal, _: &mut Self::Context) -> Self::Result {
-        let state = match GameState::with_setup(
+        let mut state = match GameState::with_setup(
             msg.team_count,
             msg.width,
             msg.height,
@@ -46,6 +46,24 @@ impl Handler<InitGameRequestInternal> for ServerActor {
                 return Ok(true);
             }
         };
+
+        let words = match crate::wordlist::load_random_words(state.board.total_cards()) {
+            Ok(words) => words,
+            Err(err) => {
+                msg.requesting_actor_address
+                    .do_send(InitGameResponseInternal {
+                        game_id: Err(IoError::new(ErrorKind::InvalidData, err.to_string())),
+                    });
+                return Ok(true);
+            }
+        };
+        if let Err(err) = state.deal_words(words) {
+            msg.requesting_actor_address
+                .do_send(InitGameResponseInternal {
+                    game_id: Err(IoError::new(ErrorKind::InvalidData, err.to_string())),
+                });
+            return Ok(true);
+        }
 
         let mut counter: usize = 0;
         let mut id_already_exists: bool;
