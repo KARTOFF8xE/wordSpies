@@ -274,6 +274,51 @@ pub struct Game {
     pub state: GameState,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameView {
+    pub game_id: usize,
+    pub board: BoardConfig,
+    pub teams: Vec<Team>,
+    pub turn_order: Vec<TeamId>,
+    pub fields: Vec<FieldView>,
+    pub phase: GamePhase,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldView {
+    pub index: u32,
+    pub word: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignment: Option<FieldAssignment>,
+    pub revealed: bool,
+}
+
+impl Game {
+    pub fn view_for(&self, participant: &Participant) -> GameView {
+        let is_game_master = matches!(participant, Participant::GameMaster);
+
+        GameView {
+            game_id: self.id,
+            board: self.state.board.clone(),
+            teams: self.state.teams.clone(),
+            turn_order: self.state.turn_order.clone(),
+            fields: self
+                .state
+                .fields
+                .iter()
+                .map(|field| FieldView {
+                    index: field.index,
+                    word: field.word.clone(),
+                    assignment: (is_game_master || field.revealed)
+                        .then(|| field.assignment.clone()),
+                    revealed: field.revealed,
+                })
+                .collect(),
+            phase: self.state.phase.clone(),
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/game_state.rs"]
 mod tests;

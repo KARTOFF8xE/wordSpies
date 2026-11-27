@@ -108,7 +108,7 @@ impl Handler<InitParticipantResponseInternal> for MyWs {
         msg: InitParticipantResponseInternal,
         ctx: &mut Self::Context,
     ) -> Self::Result {
-        match msg.game_id {
+        match msg.game {
             Err(err) => {
                 ctx.text(
                     serde_json::to_string(&Responses::ErrorResponse {
@@ -117,11 +117,12 @@ impl Handler<InitParticipantResponseInternal> for MyWs {
                     .unwrap(),
                 );
             }
-            Ok(game_id) => {
+            Ok(view) => {
                 ctx.text(
                     serde_json::to_string(&Responses::InitParticipantResponse {
-                        game_id,
+                        game_id: view.game_id,
                         part: msg.part,
+                        view,
                     })
                     .unwrap(),
                 );

@@ -54,10 +54,10 @@ the game.
 
 ## Current game state model
 
-Each game starts in the lobby with its teams and turn order configured, but
-without a board. A game state can hold fields assigned to any team, neutral or
-the assassin. The phase is either `Lobby`, `InProgress` with an active team, or
-`Finished` with an optional winner.
+Each game starts in the lobby with its teams, turn order, and board configured.
+Fields can be assigned to any team, neutral or the assassin. The phase is
+either `Lobby`, `InProgress` with an active team, or `Finished` with an
+optional winner.
 
 When creating a game, the client chooses between two and four teams, board
 width and height (each 5–7), and the base number of cards per team (at least
@@ -73,8 +73,13 @@ and the first entries needed to fill the board are used. Affixes and duplicate
 lemmas are excluded. Team, neutral, and assassin assignments are then shuffled
 across the selected words.
 
-Turn handling, win conditions, and broadcasting game updates are not
-implemented yet.
+When joining a game, the requested participant role determines the initial
+view: game masters receive all assignments, while players receive assignments
+only for revealed cards. Hidden assignments are omitted from the player JSON.
+Roles are currently client-selected and are not authenticated.
+
+Turn handling, card reveals, win conditions, and broadcasting game updates are
+not implemented yet.
 
 Create a game by sending a WebSocket request such as
 `{"type":"InitGameRequest","payload":{"team_count":3,"width":6,"height":7,"cards_per_team":6,"hardcore":false}}`.
