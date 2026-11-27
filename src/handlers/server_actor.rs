@@ -4,9 +4,8 @@ use std::io::{Error as IoError, ErrorKind};
 
 use crate::messages::internal::{
     InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
-    InitParticipantResponseInternal,
+    InitParticipantResponseInternal, LeaveParticipantInternal, ParticipantJoinView,
 };
-use crate::models::common::Participant;
 use crate::models::common::{Game, GameState};
 
 #[derive(Debug)]
@@ -119,22 +118,56 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
                 format!("the requested game with id {} does not exist", msg.game_id);
             log::error!("{}", err_msg);
             msg.address.do_send(InitParticipantResponseInternal {
-                game: Err(IoError::new(ErrorKind::NotFound, err_msg.clone())),
+                join: Err(IoError::new(ErrorKind::NotFound, err_msg.clone())),
                 part: msg.part,
+                team_id: msg.team_id,
             });
             return Err(IoError::new(ErrorKind::NotFound, err_msg.as_str()));
         };
 
         log::info!("found game with id {}. adding {:?}", msg.game_id, msg.part);
-        game.participants.push(match msg.part {
-            Participant::GameMaster => Participant::GameMaster,
-            Participant::Player => Participant::Player,
-        });
+        let participant_id = match game.add_participant(msg.part.clone(), msg.team_id) {
+            Ok(participant_id) => participant_id,
+            Err(err) => {
+                msg.address.do_send(InitParticipantResponseInternal {
+                    join: Err(IoError::new(ErrorKind::InvalidInput, err.to_string())),
+                    part: msg.part,
+                    team_id: msg.team_id,
+                });
+                return Ok(true);
+            }
+        };
+        let online_count = game.online_participant_count(msg.team_id, &msg.part);
+        log::info!(
+            "team {} now has {online_count} online {:?} participant(s)",
+            msg.team_id.0,
+            msg.part
+        );
         msg.address.do_send(InitParticipantResponseInternal {
-            game: Ok(game.view_for(&msg.part)),
+            join: Ok(ParticipantJoinView {
+                view: game.view_for(&msg.part),
+                participant_id,
+            }),
             part: msg.part,
+            team_id: msg.team_id,
         });
 
         Ok(true)
+    }
+}
+
+impl Handler<LeaveParticipantInternal> for ServerActor {
+    type Result = ();
+
+    fn handle(&mut self, msg: LeaveParticipantInternal, _: &mut Self::Context) {
+        if let Some(game) = self.games.iter_mut().find(|game| game.id == msg.game_id)
+            && game.mark_participant_offline(msg.participant_id)
+        {
+            log::info!(
+                "participant {} left game {}",
+                msg.participant_id.0,
+                msg.game_id
+            );
+        }
     }
 }

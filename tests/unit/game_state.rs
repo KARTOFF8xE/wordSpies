@@ -140,6 +140,41 @@ fn game_views_hide_unrevealed_assignments_from_players() {
 }
 
 #[test]
+fn participants_are_assigned_to_existing_teams_and_track_online_state() {
+    let mut game = Game {
+        id: 7,
+        participants: Vec::new(),
+        state: GameState::with_setup(2, 5, 5, 8, false).unwrap(),
+    };
+
+    let blue_player = game
+        .add_participant(Participant::Player, TeamId(0))
+        .unwrap();
+    game.add_participant(Participant::GameMaster, TeamId(0))
+        .unwrap();
+    game.add_participant(Participant::Player, TeamId(1))
+        .unwrap();
+
+    assert_eq!(
+        game.online_participant_count(TeamId(0), &Participant::Player),
+        1
+    );
+    assert_eq!(
+        game.online_participant_count(TeamId(0), &Participant::GameMaster),
+        1
+    );
+    assert!(game.mark_participant_offline(blue_player));
+    assert_eq!(
+        game.online_participant_count(TeamId(0), &Participant::Player),
+        0
+    );
+    assert_eq!(
+        game.add_participant(Participant::Player, TeamId(2)),
+        Err(GameJoinError::UnknownTeam(TeamId(2)))
+    );
+}
+
+#[test]
 fn word_list_loader_returns_unique_non_affix_lemmas() {
     let source = Cursor::new(
         "Lemma,URL,Wortart\nStern,url,Substantiv\n-weise,url,Affix\nMond,url,Substantiv\nStern,url,Substantiv\nEC-Karte,url,Substantiv\n",
@@ -212,5 +247,19 @@ fn init_game_request_includes_board_and_team_settings() {
     assert_eq!(
         serde_json::to_string(&request).unwrap(),
         r#"{"type":"InitGameRequest","payload":{"team_count":3,"width":6,"height":7,"cards_per_team":6,"hardcore":true}}"#
+    );
+}
+
+#[test]
+fn participant_join_request_includes_team_id() {
+    let request = crate::messages::external::Requests::InitParticipantRequest {
+        part: Participant::Player,
+        game_id: 7,
+        team_id: TeamId(1),
+    };
+
+    assert_eq!(
+        serde_json::to_string(&request).unwrap(),
+        r#"{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":7,"team_id":1}}"#
     );
 }

@@ -76,13 +76,19 @@ across the selected words.
 When joining a game, the requested participant role determines the initial
 view: game masters receive all assignments, while players receive assignments
 only for revealed cards. Hidden assignments are omitted from the player JSON.
-Roles are currently client-selected and are not authenticated.
+Each join request must also include a `team_id` belonging to the game. The
+server stores participant IDs, roles, teams, and online status; the WebSocket
+close event marks a participant offline. Roles are currently client-selected
+and are not authenticated.
 
 Turn handling, card reveals, win conditions, and broadcasting game updates are
 not implemented yet.
 
 Create a game by sending a WebSocket request such as
 `{"type":"InitGameRequest","payload":{"team_count":3,"width":6,"height":7,"cards_per_team":6,"hardcore":false}}`.
+
+Join a team with a request such as
+`{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":0,"team_id":1}}`.
 
 ## Docker
 

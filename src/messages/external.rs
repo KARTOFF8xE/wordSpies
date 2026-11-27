@@ -1,4 +1,4 @@
-use crate::models::common::{GameView, Participant};
+use crate::models::common::{GameView, Participant, TeamId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -18,6 +18,7 @@ pub enum Requests {
     InitParticipantRequest {
         part: Participant,
         game_id: usize,
+        team_id: TeamId,
     },
 }
 
@@ -33,6 +34,7 @@ pub enum Responses {
     InitParticipantResponse {
         game_id: usize,
         part: Participant,
+        team_id: TeamId,
         view: GameView,
     },
     ErrorResponse {
