@@ -1,5 +1,5 @@
 use crate::handlers::websocket::MyWs;
-use crate::models::common::{GameView, Participant, ParticipantId, TeamId};
+use crate::models::common::{GameView, GuessOutcome, Participant, ParticipantId, TeamId};
 use actix::prelude::*;
 
 #[derive(Message, Debug)]
@@ -62,6 +62,35 @@ pub struct SubmitClueInternal {
 #[derive(Message, Debug)]
 #[rtype(result = "Result<bool, std::io::Error>")]
 pub struct SubmitClueResponseInternal {
+    pub result: Result<GameView, std::io::Error>,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct SubmitGuessInternal {
+    pub address: Addr<MyWs>,
+    pub game_id: usize,
+    pub participant_id: ParticipantId,
+    pub field_index: u32,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct SubmitGuessResponseInternal {
+    pub result: Result<(GuessOutcome, GameView), std::io::Error>,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct SkipTurnInternal {
+    pub address: Addr<MyWs>,
+    pub game_id: usize,
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct SkipTurnResponseInternal {
     pub result: Result<GameView, std::io::Error>,
 }
 

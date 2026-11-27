@@ -56,8 +56,8 @@ the game.
 
 Each game starts in the lobby with its teams, turn order, and board configured.
 Fields can be assigned to any team, neutral or the assassin. The phase is
-either `Lobby`, `InProgress` with an active team, or `Finished` with an
-optional winner.
+either `Lobby`, `InProgress` with an active team, or `Finished` with winner
+teams and an optional losing team.
 
 When creating a game, the client chooses between two and four teams, board
 width and height (each 5–7), and the base number of cards per team (at least
@@ -85,8 +85,15 @@ The first team in turn order (blue) is always the next team to act. Its online
 team leader can submit a non-empty clue and a positive word count. The game
 stores a guess allowance of `word_count + 1`; the updated view includes the
 next team and current clue. Participants can request the latest role-filtered
-view with `GetGameViewRequest`. Guess processing and wiring turn advancement
-to guess outcomes, win conditions, and live broadcasts are not implemented yet.
+view with `GetGameViewRequest`. A player from the active team submits a
+`SubmitGuessRequest` with a field index. The response identifies the result as
+`Correct`, `Incorrect`, `Assassin`, or `Ignored`. Correct guesses reveal the
+team's card and consume one guess; guessing all of the team's cards wins.
+Neutral or opposing-team cards end the turn. Clicking an already revealed card
+is ignored without changing the state. An assassin ends the game: the active
+team loses and all other teams win. An active-team player can also skip the
+rest of the turn with `SkipTurnRequest`, without revealing a card. Live
+broadcasts are not implemented yet.
 
 Create a game by sending a WebSocket request such as
 `{"type":"InitGameRequest","payload":{"team_count":3,"width":6,"height":7,"cards_per_team":6,"hardcore":false}}`.
@@ -96,6 +103,10 @@ Join a team with a request such as
 
 The active team leader can submit a clue with
 `{"type":"SubmitClueRequest","payload":{"game_id":0,"clue":"Wald","word_count":3}}`.
+An active-team player can guess a field with
+`{"type":"SubmitGuessRequest","payload":{"game_id":0,"field_index":12}}`.
+An active-team player can end the turn without another guess with
+`{"type":"SkipTurnRequest","payload":{"game_id":0}}`.
 The active player team can request its current view with
 `{"type":"GetGameViewRequest","payload":{"game_id":0}}`.
 
