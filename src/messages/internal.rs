@@ -1,5 +1,5 @@
 use crate::handlers::websocket::MyWs;
-use crate::models::common::Participant;
+use crate::models::common::{GameView, Participant};
 use actix::prelude::*;
 
 #[derive(Message, Debug)]
@@ -30,6 +30,6 @@ pub struct InitParticipantRequestInternal {
 #[derive(Message, Debug)]
 #[rtype(result = "Result<bool, std::io::Error>")]
 pub struct InitParticipantResponseInternal {
-    pub game_id: Result<usize, std::io::Error>,
+    pub game: Result<GameView, std::io::Error>,
     pub part: Participant,
 }

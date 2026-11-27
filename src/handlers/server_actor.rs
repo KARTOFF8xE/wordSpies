@@ -114,31 +114,24 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
     ) -> Self::Result {
         log::info!("ServerActor received RegisterParticipantMessage");
 
-        let mut game_exists = false;
-        for game in &mut self.games {
-            if game.id == msg.game_id {
-                game_exists = true;
-                log::info!("found game with id {}. adding {:?}", msg.game_id, msg.part);
-                game.participants.push(match msg.part {
-                    Participant::GameMaster => Participant::GameMaster,
-                    Participant::Player => Participant::Player,
-                });
-            }
-        }
-
-        if !game_exists {
+        let Some(game) = self.games.iter_mut().find(|game| game.id == msg.game_id) else {
             let err_msg: String =
                 format!("the requested game with id {} does not exist", msg.game_id);
             log::error!("{}", err_msg);
             msg.address.do_send(InitParticipantResponseInternal {
-                game_id: Err(IoError::new(ErrorKind::NotFound, err_msg.clone())),
+                game: Err(IoError::new(ErrorKind::NotFound, err_msg.clone())),
                 part: msg.part,
             });
             return Err(IoError::new(ErrorKind::NotFound, err_msg.as_str()));
-        }
+        };
 
+        log::info!("found game with id {}. adding {:?}", msg.game_id, msg.part);
+        game.participants.push(match msg.part {
+            Participant::GameMaster => Participant::GameMaster,
+            Participant::Player => Participant::Player,
+        });
         msg.address.do_send(InitParticipantResponseInternal {
-            game_id: Ok(msg.game_id),
+            game: Ok(game.view_for(&msg.part)),
             part: msg.part,
         });
 

@@ -107,6 +107,39 @@ fn hardcore_turns_every_neutral_card_into_an_assassin() {
 }
 
 #[test]
+fn game_views_hide_unrevealed_assignments_from_players() {
+    let mut state = GameState::with_setup(2, 5, 5, 8, false).unwrap();
+    let words = (0..25).map(|index| format!("word-{index}")).collect();
+    state.deal_words(words).unwrap();
+    state.fields[0].revealed = true;
+
+    let game = Game {
+        id: 7,
+        participants: Vec::new(),
+        state,
+    };
+    let player_view = game.view_for(&Participant::Player);
+    let game_master_view = game.view_for(&Participant::GameMaster);
+
+    assert!(player_view.fields[0].assignment.is_some());
+    assert!(
+        player_view.fields[1..]
+            .iter()
+            .all(|field| field.assignment.is_none())
+    );
+    assert!(
+        game_master_view
+            .fields
+            .iter()
+            .all(|field| field.assignment.is_some())
+    );
+
+    let serialized_player_view = serde_json::to_value(player_view).unwrap();
+    let hidden_field = &serialized_player_view["fields"][1];
+    assert!(hidden_field.get("assignment").is_none());
+}
+
+#[test]
 fn word_list_loader_returns_unique_non_affix_lemmas() {
     let source = Cursor::new(
         "Lemma,URL,Wortart\nStern,url,Substantiv\n-weise,url,Affix\nMond,url,Substantiv\nStern,url,Substantiv\nEC-Karte,url,Substantiv\n",
