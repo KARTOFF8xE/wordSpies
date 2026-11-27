@@ -81,14 +81,23 @@ server stores participant IDs, roles, teams, and online status; the WebSocket
 close event marks a participant offline. Roles are currently client-selected
 and are not authenticated.
 
-Turn handling, card reveals, win conditions, and broadcasting game updates are
-not implemented yet.
+The first team in turn order (blue) is always the next team to act. Its online
+team leader can submit a non-empty clue and a positive word count. The game
+stores a guess allowance of `word_count + 1`; the updated view includes the
+next team and current clue. Participants can request the latest role-filtered
+view with `GetGameViewRequest`. Guess processing and wiring turn advancement
+to guess outcomes, win conditions, and live broadcasts are not implemented yet.
 
 Create a game by sending a WebSocket request such as
 `{"type":"InitGameRequest","payload":{"team_count":3,"width":6,"height":7,"cards_per_team":6,"hardcore":false}}`.
 
 Join a team with a request such as
 `{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":0,"team_id":1}}`.
+
+The active team leader can submit a clue with
+`{"type":"SubmitClueRequest","payload":{"game_id":0,"clue":"Wald","word_count":3}}`.
+The active player team can request its current view with
+`{"type":"GetGameViewRequest","payload":{"game_id":0}}`.
 
 ## Docker
 

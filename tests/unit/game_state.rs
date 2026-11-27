@@ -175,6 +175,70 @@ fn participants_are_assigned_to_existing_teams_and_track_online_state() {
 }
 
 #[test]
+fn game_tracks_next_team_and_clue_plus_one_guess() {
+    let mut state = GameState::with_setup(3, 5, 5, 6, false).unwrap();
+    assert_eq!(state.next_team(), Some(TeamId(0)));
+
+    state.submit_clue(TeamId(0), "  Wald  ".into(), 4).unwrap();
+    let turn = state.current_turn.as_ref().unwrap();
+    assert_eq!(turn.clue, "Wald");
+    assert_eq!(turn.word_count, 4);
+    assert_eq!(turn.guesses_remaining, 5);
+    assert_eq!(
+        state.phase,
+        GamePhase::InProgress {
+            active_team: TeamId(0)
+        }
+    );
+
+    assert_eq!(
+        state.submit_clue(TeamId(0), "Baum".into(), 2),
+        Err(TurnError::ClueAlreadySubmitted)
+    );
+    assert_eq!(state.advance_turn(), Ok(TeamId(1)));
+    assert_eq!(state.next_team(), Some(TeamId(1)));
+    assert!(state.current_turn.is_none());
+}
+
+#[test]
+fn only_the_online_team_leader_of_the_next_team_can_submit_a_clue() {
+    let mut game = Game {
+        id: 7,
+        participants: Vec::new(),
+        state: GameState::with_setup(2, 5, 5, 8, false).unwrap(),
+    };
+    let player_id = game
+        .add_participant(Participant::Player, TeamId(0))
+        .unwrap();
+    assert_eq!(
+        game.submit_clue(player_id, "Wald".into(), 2),
+        Err(TurnError::TeamLeaderRequired)
+    );
+
+    let leader_id = game
+        .add_participant(Participant::GameMaster, TeamId(0))
+        .unwrap();
+    game.submit_clue(leader_id, "Wald".into(), 2).unwrap();
+    assert_eq!(
+        game.state.current_turn.as_ref().unwrap().guesses_remaining,
+        3
+    );
+}
+
+#[test]
+fn clue_requires_nonempty_text_and_positive_word_count() {
+    let mut state = GameState::with_setup(2, 5, 5, 8, false).unwrap();
+    assert_eq!(
+        state.submit_clue(TeamId(0), "  ".into(), 1),
+        Err(TurnError::EmptyClue)
+    );
+    assert_eq!(
+        state.submit_clue(TeamId(0), "Wald".into(), 0),
+        Err(TurnError::InvalidWordCount)
+    );
+}
+
+#[test]
 fn word_list_loader_returns_unique_non_affix_lemmas() {
     let source = Cursor::new(
         "Lemma,URL,Wortart\nStern,url,Substantiv\n-weise,url,Affix\nMond,url,Substantiv\nStern,url,Substantiv\nEC-Karte,url,Substantiv\n",

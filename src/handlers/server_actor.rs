@@ -3,10 +3,11 @@ use actix::prelude::*;
 use std::io::{Error as IoError, ErrorKind};
 
 use crate::messages::internal::{
-    InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
-    InitParticipantResponseInternal, LeaveParticipantInternal, ParticipantJoinView,
+    GetGameViewInternal, GetGameViewResponseInternal, InitGameRequestInternal,
+    InitGameResponseInternal, InitParticipantRequestInternal, InitParticipantResponseInternal,
+    LeaveParticipantInternal, ParticipantJoinView, SubmitClueInternal, SubmitClueResponseInternal,
 };
-use crate::models::common::{Game, GameState};
+use crate::models::common::{Game, GameState, Participant};
 
 #[derive(Debug)]
 pub struct ServerActor {
@@ -169,5 +170,55 @@ impl Handler<LeaveParticipantInternal> for ServerActor {
                 msg.game_id
             );
         }
+    }
+}
+
+impl Handler<SubmitClueInternal> for ServerActor {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: SubmitClueInternal, _: &mut Self::Context) -> Self::Result {
+        let Some(game) = self.games.iter_mut().find(|game| game.id == msg.game_id) else {
+            msg.address.do_send(SubmitClueResponseInternal {
+                result: Err(IoError::new(
+                    ErrorKind::NotFound,
+                    format!("the requested game with id {} does not exist", msg.game_id),
+                )),
+            });
+            return Ok(true);
+        };
+
+        if let Err(err) = game.submit_clue(msg.participant_id, msg.clue, msg.word_count) {
+            msg.address.do_send(SubmitClueResponseInternal {
+                result: Err(IoError::new(ErrorKind::InvalidInput, err.to_string())),
+            });
+            return Ok(true);
+        }
+
+        msg.address.do_send(SubmitClueResponseInternal {
+            result: Ok(game.view_for(&Participant::GameMaster)),
+        });
+        Ok(true)
+    }
+}
+
+impl Handler<GetGameViewInternal> for ServerActor {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: GetGameViewInternal, _: &mut Self::Context) -> Self::Result {
+        let Some(game) = self.games.iter().find(|game| game.id == msg.game_id) else {
+            msg.address.do_send(GetGameViewResponseInternal {
+                result: Err(IoError::new(
+                    ErrorKind::NotFound,
+                    format!("the requested game with id {} does not exist", msg.game_id),
+                )),
+            });
+            return Ok(true);
+        };
+
+        let result = game
+            .view_for_participant(msg.participant_id)
+            .map_err(|err| IoError::new(ErrorKind::PermissionDenied, err.to_string()));
+        msg.address.do_send(GetGameViewResponseInternal { result });
+        Ok(true)
     }
 }

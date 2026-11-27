@@ -20,6 +20,14 @@ pub enum Requests {
         game_id: usize,
         team_id: TeamId,
     },
+    SubmitClueRequest {
+        game_id: usize,
+        clue: String,
+        word_count: u32,
+    },
+    GetGameViewRequest {
+        game_id: usize,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -35,6 +43,12 @@ pub enum Responses {
         game_id: usize,
         part: Participant,
         team_id: TeamId,
+        view: GameView,
+    },
+    SubmitClueResponse {
+        view: GameView,
+    },
+    GetGameViewResponse {
         view: GameView,
     },
     ErrorResponse {
