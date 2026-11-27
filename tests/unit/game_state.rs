@@ -15,10 +15,7 @@ fn game_state_supports_more_than_two_teams() {
             .collect::<Vec<_>>(),
         TeamColor::ALL.to_vec()
     );
-    assert_eq!(
-        state.add_team(),
-        Err(TeamCreationError::TeamLimitReached)
-    );
+    assert_eq!(state.add_team(), Err(TeamCreationError::TeamLimitReached));
 
     state.turn_order = team_ids.clone();
     state.fields = vec![

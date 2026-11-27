@@ -64,3 +64,15 @@ Colors are assigned in that order, and creating a fifth team is rejected.
 
 This is currently only the data model. Word selection, team setup, turn
 handling, win conditions, and broadcasting game updates are not implemented.
+
+## Docker
+
+Build the runtime image and start the server with:
+
+```sh
+docker build -t wordspies .
+docker run --rm -p 8080:8080 wordspies
+```
+
+The WebSocket endpoint is available at `ws://localhost:8080/ws`. CI runs all
+tests in the Docker `test` stage and also builds the runtime image.

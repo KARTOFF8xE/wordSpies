@@ -1,13 +1,13 @@
-use actix::prelude::*;
 use actix::Actor;
+use actix::prelude::*;
 use std::io::{Error as IoError, ErrorKind};
 
 use crate::messages::internal::{
     InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
     InitParticipantResponseInternal,
 };
-use crate::models::common::{Game, GameState};
 use crate::models::common::Participant;
+use crate::models::common::{Game, GameState};
 
 #[derive(Debug)]
 pub struct ServerActor {
