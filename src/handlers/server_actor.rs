@@ -6,7 +6,7 @@ use crate::messages::internal::{
     InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
     InitParticipantResponseInternal,
 };
-use crate::models::common::Game;
+use crate::models::common::{Game, GameState};
 use crate::models::common::Participant;
 
 #[derive(Debug)]
@@ -58,6 +58,7 @@ impl Handler<InitGameRequestInternal> for ServerActor {
         self.games.push(Game {
             id: counter,
             participants: Vec::new(),
+            state: GameState::default(),
         });
 
         msg.requesting_actor_address
