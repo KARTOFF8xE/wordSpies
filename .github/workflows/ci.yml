@@ -23,5 +23,3 @@ jobs:
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
       - name: Run all tests in Docker
         run: docker build --target test --tag wordspies:test .
-      - name: Build runtime image
-        run: docker build --tag wordspies:ci .
