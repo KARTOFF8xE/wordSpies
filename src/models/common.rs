@@ -10,6 +10,9 @@ pub enum Participant {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TeamId(pub u32);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ParticipantId(pub usize);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TeamColor {
     Blue,
@@ -70,6 +73,21 @@ impl std::fmt::Display for GameSetupError {
 }
 
 impl std::error::Error for GameSetupError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameJoinError {
+    UnknownTeam(TeamId),
+}
+
+impl std::fmt::Display for GameJoinError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnknownTeam(team_id) => write!(f, "team {} does not exist", team_id.0),
+        }
+    }
+}
+
+impl std::error::Error for GameJoinError {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoardConfig {
@@ -270,8 +288,16 @@ impl GameState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Game {
     pub id: usize,
-    pub participants: Vec<Participant>,
+    pub participants: Vec<GameParticipant>,
     pub state: GameState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameParticipant {
+    pub id: ParticipantId,
+    pub role: Participant,
+    pub team_id: TeamId,
+    pub online: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,6 +320,47 @@ pub struct FieldView {
 }
 
 impl Game {
+    pub fn add_participant(
+        &mut self,
+        role: Participant,
+        team_id: TeamId,
+    ) -> Result<ParticipantId, GameJoinError> {
+        if !self.state.teams.iter().any(|team| team.id == team_id) {
+            return Err(GameJoinError::UnknownTeam(team_id));
+        }
+
+        let id = ParticipantId(self.participants.len());
+        self.participants.push(GameParticipant {
+            id,
+            role,
+            team_id,
+            online: true,
+        });
+        Ok(id)
+    }
+
+    pub fn mark_participant_offline(&mut self, participant_id: ParticipantId) -> bool {
+        let Some(participant) = self
+            .participants
+            .iter_mut()
+            .find(|participant| participant.id == participant_id)
+        else {
+            return false;
+        };
+
+        participant.online = false;
+        true
+    }
+
+    pub fn online_participant_count(&self, team_id: TeamId, role: &Participant) -> usize {
+        self.participants
+            .iter()
+            .filter(|participant| {
+                participant.online && participant.team_id == team_id && &participant.role == role
+            })
+            .count()
+    }
+
     pub fn view_for(&self, participant: &Participant) -> GameView {
         let is_game_master = matches!(participant, Participant::GameMaster);
 

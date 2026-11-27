@@ -18,6 +18,8 @@ async fn websocket(
 ) -> Result<HttpResponse, Error> {
     let ws = MyWs {
         server_address: app_state.server_actor_address.clone(),
+        participant_session: None,
+        participant_join_pending: false,
     };
 
     ws::start(ws, &req, stream)

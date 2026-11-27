@@ -6,10 +6,13 @@ use crate::handlers::server_actor::ServerActor;
 use crate::messages::external::{Requests, Responses};
 use crate::messages::internal::{
     InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
-    InitParticipantResponseInternal,
+    InitParticipantResponseInternal, LeaveParticipantInternal,
 };
+use crate::models::common::ParticipantId;
 pub struct MyWs {
     pub server_address: Addr<ServerActor>,
+    pub participant_session: Option<(usize, ParticipantId)>,
+    pub participant_join_pending: bool,
 }
 
 impl Actor for MyWs {
@@ -18,62 +21,97 @@ impl Actor for MyWs {
     fn started(&mut self, _: &mut Self::Context) {
         log::info!("Registering new Actor at ServerActor",);
     }
+
+    fn stopped(&mut self, _: &mut Self::Context) {
+        if let Some((game_id, participant_id)) = self.participant_session {
+            self.server_address.do_send(LeaveParticipantInternal {
+                game_id,
+                participant_id,
+            });
+        }
+    }
 }
 
 impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
     fn handle(&mut self, msg: Result<ws::Message, ws::ProtocolError>, ctx: &mut Self::Context) {
-        if let Ok(ws::Message::Text(text)) = msg
-            && let Ok(message) = serde_json::from_str::<Requests>(&text)
-        {
-            log::debug!("ws received {:?}", message);
+        match msg {
+            Ok(ws::Message::Text(text)) => {
+                let Ok(message) = serde_json::from_str::<Requests>(&text) else {
+                    return;
+                };
+                log::debug!("ws received {:?}", message);
 
-            match message {
-                Requests::Ping => {
-                    ctx.text(
-                        serde_json::to_string(&Responses::ServerNotice {
-                            text: "Pong".into(),
-                        })
-                        .unwrap(),
-                    );
-                }
-                Requests::Hello { name } => {
-                    let greet: String = "Hello ".to_string() + &name;
-                    ctx.text(
-                        serde_json::to_string(&Responses::ServerNotice { text: greet }).unwrap(),
-                    );
-                }
-                Requests::InitGameRequest {
-                    team_count,
-                    width,
-                    height,
-                    cards_per_team,
-                    hardcore,
-                } => {
-                    log::info!(
-                        "requesting a new game with {team_count} teams on a {width}x{height} board"
-                    );
-                    self.server_address.do_send(InitGameRequestInternal {
-                        requesting_actor_address: ctx.address(),
+                match message {
+                    Requests::Ping => {
+                        ctx.text(
+                            serde_json::to_string(&Responses::ServerNotice {
+                                text: "Pong".into(),
+                            })
+                            .unwrap(),
+                        );
+                    }
+                    Requests::Hello { name } => {
+                        let greet: String = "Hello ".to_string() + &name;
+                        ctx.text(
+                            serde_json::to_string(&Responses::ServerNotice { text: greet })
+                                .unwrap(),
+                        );
+                    }
+                    Requests::InitGameRequest {
                         team_count,
                         width,
                         height,
                         cards_per_team,
                         hardcore,
-                    });
-                }
-                Requests::InitParticipantRequest { part, game_id } => {
-                    log::info!(
-                        "new {:?} requests participation in game with id {}",
+                    } => {
+                        log::info!(
+                            "requesting a new game with {team_count} teams on a {width}x{height} board"
+                        );
+                        self.server_address.do_send(InitGameRequestInternal {
+                            requesting_actor_address: ctx.address(),
+                            team_count,
+                            width,
+                            height,
+                            cards_per_team,
+                            hardcore,
+                        });
+                    }
+                    Requests::InitParticipantRequest {
                         part,
-                        game_id
-                    );
-                    self.server_address.do_send(InitParticipantRequestInternal {
-                        address: ctx.address(),
                         game_id,
-                        part,
-                    });
+                        team_id,
+                    } => {
+                        if self.participant_join_pending || self.participant_session.is_some() {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "this WebSocket has already joined a game".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        }
+                        log::info!(
+                            "new {:?} from team {} requests participation in game with id {}",
+                            part,
+                            team_id.0,
+                            game_id
+                        );
+                        self.participant_join_pending = true;
+                        self.server_address.do_send(InitParticipantRequestInternal {
+                            address: ctx.address(),
+                            game_id,
+                            part,
+                            team_id,
+                        });
+                    }
                 }
             }
+            Ok(ws::Message::Ping(bytes)) => ctx.pong(&bytes),
+            Ok(ws::Message::Close(reason)) => {
+                ctx.close(reason);
+                ctx.stop();
+            }
+            _ => {}
         }
     }
 }
@@ -108,8 +146,9 @@ impl Handler<InitParticipantResponseInternal> for MyWs {
         msg: InitParticipantResponseInternal,
         ctx: &mut Self::Context,
     ) -> Self::Result {
-        match msg.game {
+        match msg.join {
             Err(err) => {
+                self.participant_join_pending = false;
                 ctx.text(
                     serde_json::to_string(&Responses::ErrorResponse {
                         text: err.to_string(),
@@ -117,12 +156,15 @@ impl Handler<InitParticipantResponseInternal> for MyWs {
                     .unwrap(),
                 );
             }
-            Ok(view) => {
+            Ok(join) => {
+                self.participant_join_pending = false;
+                self.participant_session = Some((join.view.game_id, join.participant_id));
                 ctx.text(
                     serde_json::to_string(&Responses::InitParticipantResponse {
-                        game_id: view.game_id,
+                        game_id: join.view.game_id,
                         part: msg.part,
-                        view,
+                        team_id: msg.team_id,
+                        view: join.view,
                     })
                     .unwrap(),
                 );
