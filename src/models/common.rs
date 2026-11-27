@@ -17,6 +17,10 @@ pub enum TeamColor {
     Yellow,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "team setup is not wired into the server yet")
+)]
 impl TeamColor {
     pub const ALL: [Self; 4] = [Self::Blue, Self::Red, Self::Green, Self::Yellow];
 }
@@ -28,6 +32,10 @@ pub struct Team {
     pub score: u16,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "team setup is not wired into the server yet")
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TeamCreationError {
     TeamLimitReached,
@@ -73,6 +81,10 @@ pub struct GameState {
     pub phase: GamePhase,
 }
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "team setup is not wired into the server yet")
+)]
 impl GameState {
     pub const MAX_TEAMS: usize = TeamColor::ALL.len();
 
