@@ -29,23 +29,56 @@ pub struct Team {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TeamCreationError {
+pub enum GameSetupError {
     InvalidTeamCount(usize),
+    InvalidBoardDimensions { width: usize, height: usize },
+    TooFewCardsPerTeam(usize),
+    BoardTooSmall { required: usize, available: usize },
     TeamLimitReached,
 }
 
-impl std::fmt::Display for TeamCreationError {
+impl std::fmt::Display for GameSetupError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidTeamCount(count) => {
                 write!(f, "team count must be between 2 and 4, got {count}")
             }
+            Self::InvalidBoardDimensions { width, height } => {
+                write!(
+                    f,
+                    "board dimensions must both be between 5 and 7, got {width}x{height}"
+                )
+            }
+            Self::TooFewCardsPerTeam(count) => {
+                write!(f, "each team must have at least 6 cards, got {count}")
+            }
+            Self::BoardTooSmall {
+                required,
+                available,
+            } => write!(
+                f,
+                "board needs at least {required} cells for team cards and one assassin, but has {available}"
+            ),
             Self::TeamLimitReached => write!(f, "a game can have at most four teams"),
         }
     }
 }
 
-impl std::error::Error for TeamCreationError {}
+impl std::error::Error for GameSetupError {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardConfig {
+    pub width: usize,
+    pub height: usize,
+    pub cards_per_team: usize,
+    pub hardcore: bool,
+}
+
+impl BoardConfig {
+    pub fn total_cards(&self) -> usize {
+        self.width * self.height
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FieldAssignment {
@@ -72,6 +105,7 @@ pub enum GamePhase {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     teams: Vec<Team>,
+    pub board: BoardConfig,
     pub turn_order: Vec<TeamId>,
     pub fields: Vec<Field>,
     pub phase: GamePhase,
@@ -84,13 +118,54 @@ pub struct GameState {
 impl GameState {
     pub const MIN_TEAMS: usize = 2;
     pub const MAX_TEAMS: usize = TeamColor::ALL.len();
+    pub const MIN_BOARD_DIMENSION: usize = 5;
+    pub const MAX_BOARD_DIMENSION: usize = 7;
+    pub const MIN_CARDS_PER_TEAM: usize = 6;
 
-    pub fn with_team_count(team_count: usize) -> Result<Self, TeamCreationError> {
+    pub fn with_setup(
+        team_count: usize,
+        width: usize,
+        height: usize,
+        cards_per_team: usize,
+        hardcore: bool,
+    ) -> Result<Self, GameSetupError> {
         if !(Self::MIN_TEAMS..=Self::MAX_TEAMS).contains(&team_count) {
-            return Err(TeamCreationError::InvalidTeamCount(team_count));
+            return Err(GameSetupError::InvalidTeamCount(team_count));
         }
 
-        let mut state = Self::default();
+        if !(Self::MIN_BOARD_DIMENSION..=Self::MAX_BOARD_DIMENSION).contains(&width)
+            || !(Self::MIN_BOARD_DIMENSION..=Self::MAX_BOARD_DIMENSION).contains(&height)
+        {
+            return Err(GameSetupError::InvalidBoardDimensions { width, height });
+        }
+
+        if cards_per_team < Self::MIN_CARDS_PER_TEAM {
+            return Err(GameSetupError::TooFewCardsPerTeam(cards_per_team));
+        }
+
+        let bonus_team_count = team_count / 2;
+        let team_card_count = team_count * cards_per_team + bonus_team_count;
+        let required_cells = team_card_count + 1;
+        let available_cells = width * height;
+        if required_cells > available_cells {
+            return Err(GameSetupError::BoardTooSmall {
+                required: required_cells,
+                available: available_cells,
+            });
+        }
+
+        let mut state = Self {
+            teams: Vec::new(),
+            board: BoardConfig {
+                width,
+                height,
+                cards_per_team,
+                hardcore,
+            },
+            turn_order: Vec::new(),
+            fields: Vec::new(),
+            phase: GamePhase::Lobby,
+        };
         for _ in 0..team_count {
             let team_id = state.add_team()?;
             state.turn_order.push(team_id);
@@ -99,13 +174,39 @@ impl GameState {
         Ok(state)
     }
 
+    pub fn team_card_counts(&self) -> Vec<usize> {
+        (0..self.teams.len())
+            .map(|index| self.board.cards_per_team + usize::from(index < self.teams.len() / 2))
+            .collect()
+    }
+
+    pub fn neutral_card_count(&self) -> usize {
+        if self.board.hardcore {
+            0
+        } else {
+            self.remaining_unassigned_cards()
+        }
+    }
+
+    pub fn black_card_count(&self) -> usize {
+        1 + if self.board.hardcore {
+            self.remaining_unassigned_cards()
+        } else {
+            0
+        }
+    }
+
+    fn remaining_unassigned_cards(&self) -> usize {
+        self.board.total_cards() - self.team_card_counts().iter().sum::<usize>() - 1
+    }
+
     pub fn teams(&self) -> &[Team] {
         &self.teams
     }
 
-    pub fn add_team(&mut self) -> Result<TeamId, TeamCreationError> {
+    pub fn add_team(&mut self) -> Result<TeamId, GameSetupError> {
         if self.teams.len() >= Self::MAX_TEAMS {
-            return Err(TeamCreationError::TeamLimitReached);
+            return Err(GameSetupError::TeamLimitReached);
         }
 
         let id = TeamId(self.teams.len() as u32);
@@ -117,17 +218,6 @@ impl GameState {
         });
 
         Ok(id)
-    }
-}
-
-impl Default for GameState {
-    fn default() -> Self {
-        Self {
-            teams: Vec::new(),
-            turn_order: Vec::new(),
-            fields: Vec::new(),
-            phase: GamePhase::Lobby,
-        }
     }
 }
 

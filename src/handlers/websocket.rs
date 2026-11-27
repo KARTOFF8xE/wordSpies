@@ -42,11 +42,23 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
                         serde_json::to_string(&Responses::ServerNotice { text: greet }).unwrap(),
                     );
                 }
-                Requests::InitGameRequest { team_count } => {
-                    log::info!("requesting a new game with {team_count} teams");
+                Requests::InitGameRequest {
+                    team_count,
+                    width,
+                    height,
+                    cards_per_team,
+                    hardcore,
+                } => {
+                    log::info!(
+                        "requesting a new game with {team_count} teams on a {width}x{height} board"
+                    );
                     self.server_address.do_send(InitGameRequestInternal {
                         requesting_actor_address: ctx.address(),
                         team_count,
+                        width,
+                        height,
+                        cards_per_team,
+                        hardcore,
                     });
                 }
                 Requests::InitParticipantRequest { part, game_id } => {
