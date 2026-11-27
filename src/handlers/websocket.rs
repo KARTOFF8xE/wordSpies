@@ -5,8 +5,9 @@ use actix_web_actors::ws;
 use crate::handlers::server_actor::ServerActor;
 use crate::messages::external::{Requests, Responses};
 use crate::messages::internal::{
-    InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
-    InitParticipantResponseInternal, LeaveParticipantInternal,
+    GetGameViewInternal, GetGameViewResponseInternal, InitGameRequestInternal,
+    InitGameResponseInternal, InitParticipantRequestInternal, InitParticipantResponseInternal,
+    LeaveParticipantInternal, SubmitClueInternal, SubmitClueResponseInternal,
 };
 use crate::models::common::ParticipantId;
 pub struct MyWs {
@@ -104,6 +105,66 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
                             team_id,
                         });
                     }
+                    Requests::SubmitClueRequest {
+                        game_id,
+                        clue,
+                        word_count,
+                    } => {
+                        let Some((joined_game_id, participant_id)) = self.participant_session
+                        else {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "join a game before submitting a clue".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        };
+                        if joined_game_id != game_id {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "this WebSocket has joined a different game".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        }
+
+                        self.server_address.do_send(SubmitClueInternal {
+                            address: ctx.address(),
+                            game_id,
+                            participant_id,
+                            clue,
+                            word_count,
+                        });
+                    }
+                    Requests::GetGameViewRequest { game_id } => {
+                        let Some((joined_game_id, participant_id)) = self.participant_session
+                        else {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "join a game before requesting its view".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        };
+                        if joined_game_id != game_id {
+                            ctx.text(
+                                serde_json::to_string(&Responses::ErrorResponse {
+                                    text: "this WebSocket has joined a different game".into(),
+                                })
+                                .unwrap(),
+                            );
+                            return;
+                        }
+
+                        self.server_address.do_send(GetGameViewInternal {
+                            address: ctx.address(),
+                            game_id,
+                            participant_id,
+                        });
+                    }
                 }
             }
             Ok(ws::Message::Ping(bytes)) => ctx.pong(&bytes),
@@ -168,6 +229,54 @@ impl Handler<InitParticipantResponseInternal> for MyWs {
                     })
                     .unwrap(),
                 );
+            }
+        }
+
+        Ok(true)
+    }
+}
+
+impl Handler<SubmitClueResponseInternal> for MyWs {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: SubmitClueResponseInternal, ctx: &mut Self::Context) -> Self::Result {
+        match msg.result {
+            Err(err) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::ErrorResponse {
+                        text: err.to_string(),
+                    })
+                    .unwrap(),
+                );
+            }
+            Ok(view) => {
+                ctx.text(serde_json::to_string(&Responses::SubmitClueResponse { view }).unwrap());
+            }
+        }
+
+        Ok(true)
+    }
+}
+
+impl Handler<GetGameViewResponseInternal> for MyWs {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(
+        &mut self,
+        msg: GetGameViewResponseInternal,
+        ctx: &mut Self::Context,
+    ) -> Self::Result {
+        match msg.result {
+            Err(err) => {
+                ctx.text(
+                    serde_json::to_string(&Responses::ErrorResponse {
+                        text: err.to_string(),
+                    })
+                    .unwrap(),
+                );
+            }
+            Ok(view) => {
+                ctx.text(serde_json::to_string(&Responses::GetGameViewResponse { view }).unwrap());
             }
         }
 

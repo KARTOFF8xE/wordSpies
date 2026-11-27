@@ -77,17 +77,54 @@ impl std::error::Error for GameSetupError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameJoinError {
     UnknownTeam(TeamId),
+    TeamLeaderAlreadyOnline(TeamId),
 }
 
 impl std::fmt::Display for GameJoinError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::UnknownTeam(team_id) => write!(f, "team {} does not exist", team_id.0),
+            Self::TeamLeaderAlreadyOnline(team_id) => {
+                write!(f, "team {} already has an online team leader", team_id.0)
+            }
         }
     }
 }
 
 impl std::error::Error for GameJoinError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnError {
+    ParticipantNotOnline,
+    TeamLeaderRequired,
+    GameFinished,
+    WrongTeam { expected: TeamId, actual: TeamId },
+    ClueAlreadySubmitted,
+    EmptyClue,
+    InvalidWordCount,
+    NoActiveTurn,
+}
+
+impl std::fmt::Display for TurnError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ParticipantNotOnline => write!(f, "participant is not online in this game"),
+            Self::TeamLeaderRequired => write!(f, "only a team leader can submit a clue"),
+            Self::GameFinished => write!(f, "the game is already finished"),
+            Self::WrongTeam { expected, actual } => write!(
+                f,
+                "team {} is not up next; expected team {}",
+                actual.0, expected.0
+            ),
+            Self::ClueAlreadySubmitted => write!(f, "the active team already submitted a clue"),
+            Self::EmptyClue => write!(f, "clue must not be empty"),
+            Self::InvalidWordCount => write!(f, "clue word count must be a positive number"),
+            Self::NoActiveTurn => write!(f, "there is no active turn to end"),
+        }
+    }
+}
+
+impl std::error::Error for TurnError {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoardConfig {
@@ -130,8 +167,18 @@ pub struct GameState {
     teams: Vec<Team>,
     pub board: BoardConfig,
     pub turn_order: Vec<TeamId>,
+    turn_index: usize,
+    pub current_turn: Option<TurnState>,
     pub fields: Vec<Field>,
     pub phase: GamePhase,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnState {
+    pub team_id: TeamId,
+    pub clue: String,
+    pub word_count: u32,
+    pub guesses_remaining: u32,
 }
 
 #[cfg_attr(
@@ -186,6 +233,8 @@ impl GameState {
                 hardcore,
             },
             turn_order: Vec::new(),
+            turn_index: 0,
+            current_turn: None,
             fields: Vec::new(),
             phase: GamePhase::Lobby,
         };
@@ -195,6 +244,69 @@ impl GameState {
         }
 
         Ok(state)
+    }
+
+    pub fn next_team(&self) -> Option<TeamId> {
+        if matches!(self.phase, GamePhase::Finished { .. }) {
+            return None;
+        }
+
+        self.turn_order.get(self.turn_index).copied()
+    }
+
+    pub fn submit_clue(
+        &mut self,
+        team_id: TeamId,
+        clue: String,
+        word_count: u32,
+    ) -> Result<(), TurnError> {
+        let clue = clue.trim();
+        if clue.is_empty() {
+            return Err(TurnError::EmptyClue);
+        }
+        let guesses_remaining = word_count
+            .checked_add(1)
+            .filter(|_| word_count > 0)
+            .ok_or(TurnError::InvalidWordCount)?;
+
+        let expected_team = self.next_team().ok_or(TurnError::GameFinished)?;
+        if team_id != expected_team {
+            return Err(TurnError::WrongTeam {
+                expected: expected_team,
+                actual: team_id,
+            });
+        }
+        if self.current_turn.is_some() {
+            return Err(TurnError::ClueAlreadySubmitted);
+        }
+
+        self.current_turn = Some(TurnState {
+            team_id,
+            clue: clue.to_owned(),
+            word_count,
+            guesses_remaining,
+        });
+        self.phase = GamePhase::InProgress {
+            active_team: team_id,
+        };
+        Ok(())
+    }
+
+    pub fn advance_turn(&mut self) -> Result<TeamId, TurnError> {
+        if self.current_turn.is_none() {
+            return Err(TurnError::NoActiveTurn);
+        }
+        if matches!(self.phase, GamePhase::Finished { .. }) {
+            return Err(TurnError::GameFinished);
+        }
+
+        self.current_turn = None;
+        self.turn_index = (self.turn_index + 1) % self.turn_order.len();
+        let next_team = self.turn_order[self.turn_index];
+        self.phase = GamePhase::InProgress {
+            active_team: next_team,
+        };
+        Ok(next_team)
     }
 
     pub fn team_card_counts(&self) -> Vec<usize> {
@@ -306,6 +418,8 @@ pub struct GameView {
     pub board: BoardConfig,
     pub teams: Vec<Team>,
     pub turn_order: Vec<TeamId>,
+    pub next_team: Option<TeamId>,
+    pub current_turn: Option<TurnState>,
     pub fields: Vec<FieldView>,
     pub phase: GamePhase,
 }
@@ -328,6 +442,15 @@ impl Game {
         if !self.state.teams.iter().any(|team| team.id == team_id) {
             return Err(GameJoinError::UnknownTeam(team_id));
         }
+        if role == Participant::GameMaster
+            && self.participants.iter().any(|participant| {
+                participant.online
+                    && participant.team_id == team_id
+                    && participant.role == Participant::GameMaster
+            })
+        {
+            return Err(GameJoinError::TeamLeaderAlreadyOnline(team_id));
+        }
 
         let id = ParticipantId(self.participants.len());
         self.participants.push(GameParticipant {
@@ -337,6 +460,38 @@ impl Game {
             online: true,
         });
         Ok(id)
+    }
+
+    pub fn submit_clue(
+        &mut self,
+        participant_id: ParticipantId,
+        clue: String,
+        word_count: u32,
+    ) -> Result<(), TurnError> {
+        let participant = self
+            .participants
+            .iter()
+            .find(|participant| participant.id == participant_id && participant.online)
+            .ok_or(TurnError::ParticipantNotOnline)?;
+        if participant.role != Participant::GameMaster {
+            return Err(TurnError::TeamLeaderRequired);
+        }
+        let team_id = participant.team_id;
+
+        self.state.submit_clue(team_id, clue, word_count)
+    }
+
+    pub fn view_for_participant(
+        &self,
+        participant_id: ParticipantId,
+    ) -> Result<GameView, TurnError> {
+        let participant = self
+            .participants
+            .iter()
+            .find(|participant| participant.id == participant_id && participant.online)
+            .ok_or(TurnError::ParticipantNotOnline)?;
+
+        Ok(self.view_for(&participant.role))
     }
 
     pub fn mark_participant_offline(&mut self, participant_id: ParticipantId) -> bool {
@@ -369,6 +524,8 @@ impl Game {
             board: self.state.board.clone(),
             teams: self.state.teams.clone(),
             turn_order: self.state.turn_order.clone(),
+            next_team: self.state.next_team(),
+            current_turn: self.state.current_turn.clone(),
             fields: self
                 .state
                 .fields

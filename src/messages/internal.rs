@@ -48,3 +48,33 @@ pub struct LeaveParticipantInternal {
     pub game_id: usize,
     pub participant_id: ParticipantId,
 }
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct SubmitClueInternal {
+    pub address: Addr<MyWs>,
+    pub game_id: usize,
+    pub participant_id: ParticipantId,
+    pub clue: String,
+    pub word_count: u32,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct SubmitClueResponseInternal {
+    pub result: Result<GameView, std::io::Error>,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct GetGameViewInternal {
+    pub address: Addr<MyWs>,
+    pub game_id: usize,
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct GetGameViewResponseInternal {
+    pub result: Result<GameView, std::io::Error>,
+}
