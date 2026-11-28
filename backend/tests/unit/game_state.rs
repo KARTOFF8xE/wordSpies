@@ -208,6 +208,44 @@ fn participants_are_assigned_to_existing_teams_and_track_online_state() {
 }
 
 #[test]
+fn game_views_report_online_players_and_game_masters_per_team() {
+    let mut game = Game {
+        id: 7,
+        participants: Vec::new(),
+        state: GameState::with_setup(2, 5, 5, 8, false).unwrap(),
+    };
+
+    game.add_participant(Participant::Player, TeamId(0))
+        .unwrap();
+    let offline_player = game
+        .add_participant(Participant::Player, TeamId(0))
+        .unwrap();
+    game.add_participant(Participant::GameMaster, TeamId(0))
+        .unwrap();
+    game.add_participant(Participant::Player, TeamId(1))
+        .unwrap();
+    game.mark_participant_offline(offline_player);
+
+    let view = game.view_for(&Participant::Player);
+
+    assert_eq!(
+        view.online_counts,
+        vec![
+            TeamOnlineCounts {
+                team_id: TeamId(0),
+                players: 1,
+                game_masters: 1,
+            },
+            TeamOnlineCounts {
+                team_id: TeamId(1),
+                players: 1,
+                game_masters: 0,
+            },
+        ]
+    );
+}
+
+#[test]
 fn team_errors_use_color_names_instead_of_team_ids() {
     assert_eq!(
         GameJoinError::UnknownTeam(TeamId(2)).to_string(),
