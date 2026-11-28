@@ -3,7 +3,8 @@
 Ein konfigurierbares Codenames-Backend mit einer kleinen React-Oberfläche.
 Spiele unterstützen zwei bis vier Teams, rechteckige Spielfelder von 5×5 bis
 7×7, zufällig verteilte Wörter und Rollen, Hinweise, Rateversuche und das
-Überspringen eines Zuges.
+Überspringen eines Zuges. Jedes Spiel erhält einen zufälligen, eindeutigen
+9-stelligen Spielcode.
 
 ## Projektstruktur
 
@@ -72,7 +73,7 @@ Spiel erstellen:
 Beitreten:
 
 ```json
-{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":0,"team_id":1}}
+{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":123456789,"team_id":1}}
 ```
 
 Die Team-IDs folgen der Reihenfolge Team Blau (`0`), Team Rot (`1`), Team Grün
@@ -81,9 +82,9 @@ Die Team-IDs folgen der Reihenfolge Team Blau (`0`), Team Rot (`1`), Team Grün
 Hinweis, Versuch und Zug überspringen:
 
 ```json
-{"type":"SubmitClueRequest","payload":{"game_id":0,"clue":"Wald","word_count":3}}
-{"type":"SubmitGuessRequest","payload":{"game_id":0,"field_index":12}}
-{"type":"SkipTurnRequest","payload":{"game_id":0}}
+{"type":"SubmitClueRequest","payload":{"game_id":123456789,"clue":"Wald","word_count":3}}
+{"type":"SubmitGuessRequest","payload":{"game_id":123456789,"field_index":12}}
+{"type":"SkipTurnRequest","payload":{"game_id":123456789}}
 ```
 
 Die Versuchsantwort enthält `Correct`, `Incorrect`, `Assassin` oder `Ignored`

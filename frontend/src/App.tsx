@@ -266,12 +266,12 @@ function App() {
 
   function joinGame(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const parsedGameId = Number(gameId)
-    if (!Number.isSafeInteger(parsedGameId) || parsedGameId < 0) {
-      setError('Bitte gib eine gültige Spielnummer ein.')
+    if (!/^[0-9]{9}$/.test(gameId)) {
+      setError('Bitte gib einen 9-stelligen Spielcode ein.')
       setErrorLocation('join')
       return
     }
+    const parsedGameId = Number(gameId)
     pendingActionRef.current = 'join'
     setBusy(true)
     setNotice('')
@@ -462,9 +462,12 @@ function App() {
                   <span>Spielnummer</span>
                   <input
                     inputMode="numeric"
-                    placeholder="z. B. 42"
+                    placeholder="z. B. 123456789"
                     value={gameId}
                     onChange={(event) => setGameId(event.target.value)}
+                    minLength={9}
+                    maxLength={9}
+                    pattern="[0-9]{9}"
                     required
                   />
                 </label>
