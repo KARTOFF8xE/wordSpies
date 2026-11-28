@@ -594,7 +594,7 @@ function App() {
               const canClick = isMyTurn && !field.revealed && !busy
               return (
                 <button
-                  className={`board-card board-card--${cardClass} ${field.revealed ? 'board-card--revealed' : ''} ${canClick ? 'board-card--clickable' : ''}`}
+                  className={`board-card board-card--${cardClass} ${field.revealed ? 'board-card--revealed' : ''} ${isGameMaster && field.revealed ? 'board-card--master-guessed' : ''} ${canClick ? 'board-card--clickable' : ''}`}
                   key={field.index}
                   type="button"
                   onClick={() => submitGuess(field.index)}
