@@ -208,6 +208,22 @@ fn participants_are_assigned_to_existing_teams_and_track_online_state() {
 }
 
 #[test]
+fn team_errors_use_color_names_instead_of_team_ids() {
+    assert_eq!(
+        GameJoinError::UnknownTeam(TeamId(2)).to_string(),
+        "Team Grün existiert nicht"
+    );
+    assert_eq!(
+        TurnError::WrongTeam {
+            expected: TeamId(0),
+            actual: TeamId(1),
+        }
+        .to_string(),
+        "Team Rot ist nicht an der Reihe; erwartet wird Team Blau"
+    );
+}
+
+#[test]
 fn game_tracks_next_team_and_clue_plus_one_guess() {
     let mut state = GameState::with_setup(3, 5, 5, 6, false).unwrap();
     assert_eq!(state.next_team(), Some(TeamId(0)));
