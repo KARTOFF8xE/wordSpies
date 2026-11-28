@@ -87,6 +87,17 @@ const teamColors: Record<Team['color'], string> = {
   Yellow: '#d3a33c',
 }
 
+const teamNames: Record<Team['color'], string> = {
+  Blue: 'Blau',
+  Red: 'Rot',
+  Green: 'Grün',
+  Yellow: 'Gelb',
+}
+
+function teamName(color: Team['color']) {
+  return `Team ${teamNames[color]}`
+}
+
 const outcomeCopy: Record<GuessOutcome, string> = {
   Correct: 'Genau richtig — weiter geht’s!',
   Incorrect: 'Falsche Karte. Der nächste Zug beginnt.',
@@ -161,7 +172,7 @@ function App() {
             setGameId(String(message.payload.game_id))
             setRole('GameMaster')
             setTeamId(0)
-            setNotice(`Spiel #${message.payload.game_id} ist bereit. Du bist die Spielleitung.`)
+            setNotice(`Spiel #${message.payload.game_id} ist bereit. Du bist die Spielleitung von Team Blau.`)
             sendMessage({
               type: 'InitParticipantRequest',
               payload: {
@@ -442,7 +453,9 @@ function App() {
                 <label>
                   <span>Dein Team</span>
                   <select value={teamId} onChange={(event) => setTeamId(Number(event.target.value))}>
-                    {[0, 1, 2, 3].map((id) => <option key={id} value={id}>Team {id + 1}</option>)}
+                    {(['Blue', 'Red', 'Green', 'Yellow'] as const).map((color, id) => (
+                      <option key={color} value={id}>{teamName(color)}</option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -478,9 +491,13 @@ function App() {
   const finished =
     view.phase !== 'Lobby' && 'Finished' in view.phase ? view.phase.Finished : null
   const isFinished = finished !== null
+  const losingTeam =
+    finished?.losing_team == null
+      ? undefined
+      : view.teams.find((team) => team.id === finished.losing_team)
   const winners = finished?.winners
-    .map((winnerId) => view.teams.find((team) => team.id === winnerId)?.color)
-    .filter((color): color is Team['color'] => color !== undefined)
+    .map((winnerId) => view.teams.find((team) => team.id === winnerId))
+    .filter((team): team is Team => team !== undefined)
 
   return (
     <main className="app-shell game-shell">
@@ -521,7 +538,7 @@ function App() {
             {isGameMaster ? (
               <span className="role-badge role-badge--master"><Crown size={13} /> SPIELLEITUNG</span>
             ) : (
-              <span className="role-badge role-badge--player"><Users size={13} /> TEAM {session.teamId + 1}</span>
+              <span className="role-badge role-badge--player"><Users size={13} /> {myTeam ? teamName(myTeam.color).toUpperCase() : 'TEAM'}</span>
             )}
           </div>
 
@@ -570,7 +587,7 @@ function App() {
 
           <div className="board-legend">
             {view.teams.map((team) => (
-              <span key={team.id}><i style={{ backgroundColor: teamColors[team.color] }} />{team.color}</span>
+              <span key={team.id}><i style={{ backgroundColor: teamColors[team.color] }} />{teamName(team.color)}</span>
             ))}
             <span><i className="legend-neutral" />Neutral</span>
             <span><i className="legend-assassin" />Assassine</span>
@@ -588,11 +605,11 @@ function App() {
                 <div className="finished-icon"><Flag size={21} /></div>
                 <h2>{finished?.losing_team === null ? 'Ein Team gewinnt!' : 'Runde vorbei.'}</h2>
                 <p>
-                  {finished?.losing_team !== null
-                    ? `${view.teams.find((team) => team.id === finished?.losing_team)?.color ?? 'Ein Team'} hat den Assassinen erwischt.`
+                  {finished && finished.losing_team !== null
+                    ? `${losingTeam ? teamName(losingTeam.color) : 'Ein Team'} hat den Assassinen erwischt.`
                     : 'Alle Karten des Teams wurden gefunden.'}
                 </p>
-                {winners && winners.length > 0 && <strong className="winner-list">Sieg: {winners.join(' · ')}</strong>}
+                {winners && winners.length > 0 && <strong className="winner-list">Sieg: {winners.map((team) => teamName(team.color)).join(' · ')}</strong>}
               </div>
             ) : (
               <>
@@ -600,7 +617,7 @@ function App() {
                   <span className="team-swatch" style={{ backgroundColor: activeTeam ? teamColors[activeTeam.color] : '#b5b6b2' }} />
                   <div>
                     <small>{view.current_turn ? 'JETZT AM RATEN' : 'ALS NÄCHSTES'}</small>
-                    <strong>{activeTeam?.color ?? 'Wartet auf Zug'}</strong>
+                    <strong>{activeTeam ? teamName(activeTeam.color) : 'Wartet auf Zug'}</strong>
                   </div>
                   <ArrowRight size={19} />
                 </div>
@@ -617,7 +634,7 @@ function App() {
                   <p className="turn-hint">
                     {isGameMaster && canGiveClue
                       ? 'Dein Team ist dran. Gib einen cleveren Hinweis!'
-                      : `${activeTeam?.color ?? 'Das nächste Team'} wartet auf einen Hinweis.`}
+                      : `${activeTeam ? teamName(activeTeam.color) : 'Das nächste Team'} wartet auf einen Hinweis.`}
                   </p>
                 )}
               </>
@@ -633,7 +650,7 @@ function App() {
               {view.teams.map((team) => (
                 <div className={`team-row ${team.id === activeTeamId && !isFinished ? 'team-row--active' : ''}`} key={team.id}>
                   <span className="team-swatch" style={{ backgroundColor: teamColors[team.color] }} />
-                  <span className="team-name">{team.color}<small>{team.id === session.teamId ? 'Dein Team' : `Team ${team.id + 1}`}</small></span>
+                  <span className="team-name">{teamName(team.color)}<small>{team.id === session.teamId ? 'Dein Team' : 'Gegnerteam'}</small></span>
                   {team.id === activeTeamId && !isFinished && <span className="playing-label">AM ZUG</span>}
                   <strong className="team-score">{team.score}</strong>
                 </div>
@@ -700,7 +717,7 @@ function App() {
         </aside>
       </section>
       <footer className="page-footer game-footer">
-        <span>SPIEL #{view.game_id} <span className="footer-dot">•</span> {myTeam?.color.toUpperCase()} {isGameMaster ? '· SPIELLEITUNG' : '· SPIELER:IN'}</span>
+        <span>SPIEL #{view.game_id} <span className="footer-dot">•</span> {myTeam ? teamName(myTeam.color).toUpperCase() : 'TEAM'} {isGameMaster ? '· SPIELLEITUNG' : '· SPIELER:IN'}</span>
         <button type="button" className="refresh-button" onClick={() => sendMessage({ type: 'GetGameViewRequest', payload: { game_id: session.gameId } })}>
           <RotateCw size={13} /> Aktualisieren
         </button>

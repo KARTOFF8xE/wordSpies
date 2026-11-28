@@ -46,7 +46,7 @@ npm run preview
 
 1. Neues Spiel mit Teamzahl, Brettgröße, Kartenanzahl und optionalem
    Hardcore-Modus erstellen. Die erstellende Verbindung tritt automatisch als
-   Spielleitung von Team 1 bei.
+   Spielleitung von Team Blau bei.
 2. Spielnummer mit Mitspielenden teilen. Diese treten mit Spielnummer, Team
    und Rolle bei.
 3. Die Spielleitung gibt für das aktive Team einen Hinweis und eine Zahl ein.
@@ -74,6 +74,9 @@ Beitreten:
 ```json
 {"type":"InitParticipantRequest","payload":{"part":"Player","game_id":0,"team_id":1}}
 ```
+
+Die Team-IDs folgen der Reihenfolge Team Blau (`0`), Team Rot (`1`), Team Grün
+(`2`) und Team Gelb (`3`).
 
 Hinweis, Versuch und Zug überspringen:
 
