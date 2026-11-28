@@ -1,10 +1,10 @@
 FROM rust:1.88-bookworm AS source
 
 WORKDIR /app
-COPY Cargo.toml Cargo.lock ./
-COPY src ./src
-COPY tests ./tests
-COPY wordlist ./wordlist
+COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY backend/src ./src
+COPY backend/tests ./tests
+COPY backend/wordlist ./wordlist
 
 FROM source AS test
 RUN cargo test --all-targets --locked

@@ -23,6 +23,15 @@ pub enum TeamColor {
 
 impl TeamColor {
     pub const ALL: [Self; 4] = [Self::Blue, Self::Red, Self::Green, Self::Yellow];
+
+    pub const fn german_name(self) -> &'static str {
+        match self {
+            Self::Blue => "Blau",
+            Self::Red => "Rot",
+            Self::Green => "Grün",
+            Self::Yellow => "Gelb",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,15 +92,29 @@ pub enum GameJoinError {
 impl std::fmt::Display for GameJoinError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::UnknownTeam(team_id) => write!(f, "team {} does not exist", team_id.0),
+            Self::UnknownTeam(team_id) => write!(f, "{} existiert nicht", team_name(*team_id)),
             Self::TeamLeaderAlreadyOnline(team_id) => {
-                write!(f, "team {} already has an online team leader", team_id.0)
+                write!(
+                    f,
+                    "Für {} ist bereits eine Spielleitung online",
+                    team_name(*team_id)
+                )
             }
         }
     }
 }
 
 impl std::error::Error for GameJoinError {}
+
+fn team_name(team_id: TeamId) -> String {
+    usize::try_from(team_id.0)
+        .ok()
+        .and_then(|index| TeamColor::ALL.get(index))
+        .map_or_else(
+            || format!("Team {}", team_id.0),
+            |color| format!("Team {}", color.german_name()),
+        )
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnError {
@@ -116,8 +139,9 @@ impl std::fmt::Display for TurnError {
             Self::GameFinished => write!(f, "the game is already finished"),
             Self::WrongTeam { expected, actual } => write!(
                 f,
-                "team {} is not up next; expected team {}",
-                actual.0, expected.0
+                "{} ist nicht an der Reihe; erwartet wird {}",
+                team_name(*actual),
+                team_name(*expected)
             ),
             Self::ClueAlreadySubmitted => write!(f, "the active team already submitted a clue"),
             Self::EmptyClue => write!(f, "clue must not be empty"),
@@ -522,11 +546,19 @@ pub struct GameView {
     pub game_id: usize,
     pub board: BoardConfig,
     pub teams: Vec<Team>,
+    pub online_counts: Vec<TeamOnlineCounts>,
     pub turn_order: Vec<TeamId>,
     pub next_team: Option<TeamId>,
     pub current_turn: Option<TurnState>,
     pub fields: Vec<FieldView>,
     pub phase: GamePhase,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamOnlineCounts {
+    pub team_id: TeamId,
+    pub players: usize,
+    pub game_masters: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -659,6 +691,16 @@ impl Game {
             game_id: self.id,
             board: self.state.board.clone(),
             teams: self.state.teams.clone(),
+            online_counts: self
+                .state
+                .teams
+                .iter()
+                .map(|team| TeamOnlineCounts {
+                    team_id: team.id,
+                    players: self.online_participant_count(team.id, &Participant::Player),
+                    game_masters: self.online_participant_count(team.id, &Participant::GameMaster),
+                })
+                .collect(),
             turn_order: self.state.turn_order.clone(),
             next_team: self.state.next_team(),
             current_turn: self.state.current_turn.clone(),
