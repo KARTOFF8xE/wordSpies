@@ -1,0 +1,786 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ArrowDownRight,
+  ArrowRight,
+  Check,
+  Clipboard,
+  Crown,
+  Eye,
+  Flag,
+  Lightbulb,
+  Radio,
+  RotateCw,
+  Shield,
+  SkipForward,
+  Sparkles,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react'
+import type { FormEvent } from 'react'
+import './App.css'
+
+type Participant = 'Player' | 'GameMaster'
+type Assignment = { Team: number } | 'Neutral' | 'Assassin'
+type GuessOutcome = 'Correct' | 'Incorrect' | 'Assassin' | 'Ignored'
+type ErrorLocation = 'connection' | 'create' | 'join' | 'game'
+
+interface Team {
+  id: number
+  color: 'Blue' | 'Red' | 'Green' | 'Yellow'
+  score: number
+}
+
+interface FieldView {
+  index: number
+  word: string
+  assignment?: Assignment
+  revealed: boolean
+}
+
+interface GameView {
+  game_id: number
+  board: {
+    width: number
+    height: number
+    cards_per_team: number
+    hardcore: boolean
+  }
+  teams: Team[]
+  online_counts: {
+    team_id: number
+    players: number
+    game_masters: number
+  }[]
+  turn_order: number[]
+  next_team: number | null
+  current_turn: {
+    team_id: number
+    clue: string
+    word_count: number
+    guesses_remaining: number
+  } | null
+  fields: FieldView[]
+  phase:
+    | 'Lobby'
+    | { InProgress: { active_team: number } }
+    | { Finished: { winners: number[]; losing_team: number | null } }
+}
+
+type ServerMessage =
+  | { type: 'InitGameResponse'; payload: { game_id: number } }
+  | {
+      type: 'InitParticipantResponse'
+      payload: { game_id: number; part: Participant; team_id: number; view: GameView }
+    }
+  | { type: 'SubmitClueResponse'; payload: { view: GameView } }
+  | { type: 'SubmitGuessResponse'; payload: { outcome: GuessOutcome; view: GameView } }
+  | { type: 'SkipTurnResponse'; payload: { view: GameView } }
+  | { type: 'GetGameViewResponse'; payload: { view: GameView } }
+  | { type: 'ErrorResponse'; payload: { text: string } }
+  | { type: 'ServerNotice'; payload: { text: string } }
+
+interface Session {
+  gameId: number
+  teamId: number
+  role: Participant
+}
+
+const teamColors: Record<Team['color'], string> = {
+  Blue: '#4b78d1',
+  Red: '#e16e62',
+  Green: '#4c9a76',
+  Yellow: '#d3a33c',
+}
+
+const teamNames: Record<Team['color'], string> = {
+  Blue: 'Blau',
+  Red: 'Rot',
+  Green: 'Grün',
+  Yellow: 'Gelb',
+}
+
+function teamName(color: Team['color']) {
+  return `Team ${teamNames[color]}`
+}
+
+const outcomeCopy: Record<GuessOutcome, string> = {
+  Correct: 'Genau richtig — weiter geht’s!',
+  Incorrect: 'Falsche Karte. Der nächste Zug beginnt.',
+  Assassin: 'Assassine! Das Spiel ist beendet.',
+  Ignored: 'Diese Karte wurde bereits aufgedeckt.',
+}
+
+function App() {
+  const socketRef = useRef<WebSocket | null>(null)
+  const pendingActionRef = useRef<Exclude<ErrorLocation, 'connection'>>('join')
+  const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>(
+    'connecting',
+  )
+  const [view, setView] = useState<GameView | null>(null)
+  const [session, setSession] = useState<Session | null>(null)
+  const [error, setError] = useState('')
+  const [errorLocation, setErrorLocation] = useState<ErrorLocation>('connection')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [lastOutcome, setLastOutcome] = useState<GuessOutcome | null>(null)
+  const [gameId, setGameId] = useState('')
+  const [role, setRole] = useState<Participant>('Player')
+  const [teamId, setTeamId] = useState(0)
+  const [teamCount, setTeamCount] = useState(2)
+  const [width, setWidth] = useState(5)
+  const [height, setHeight] = useState(5)
+  const [cardsPerTeam, setCardsPerTeam] = useState(8)
+  const [hardcore, setHardcore] = useState(false)
+  const [clue, setClue] = useState('')
+  const [wordCount, setWordCount] = useState(2)
+  const [copied, setCopied] = useState(false)
+  const setupIsValid =
+    teamCount * cardsPerTeam + Math.floor(teamCount / 2) + 1 <= width * height
+
+  const sendMessage = useCallback((message: object) => {
+    const socket = socketRef.current
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setError('Keine Verbindung zum Spielserver. Bitte Seite neu laden.')
+      setErrorLocation(pendingActionRef.current)
+      return false
+    }
+    setError('')
+    socket.send(JSON.stringify(message))
+    return true
+  }, [])
+
+  useEffect(() => {
+    let socket: WebSocket | null = null
+    const connectTimer = window.setTimeout(() => {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+      socket = new WebSocket(`${protocol}//${window.location.host}/ws`)
+      socketRef.current = socket
+
+      socket.addEventListener('open', () => {
+        setConnection('connected')
+        setError('')
+      })
+      socket.addEventListener('close', () => setConnection('disconnected'))
+      socket.addEventListener('error', () => {
+        setConnection('disconnected')
+        setError('Verbindung zum Spielserver fehlgeschlagen.')
+        setErrorLocation('connection')
+      })
+      socket.addEventListener('message', (event: MessageEvent<string>) => {
+        let message: ServerMessage
+        try {
+          message = JSON.parse(event.data) as ServerMessage
+        } catch {
+          setError('Der Server hat eine ungültige Antwort gesendet.')
+          setErrorLocation(pendingActionRef.current)
+          setBusy(false)
+          return
+        }
+
+        switch (message.type) {
+          case 'InitGameResponse':
+            setGameId(String(message.payload.game_id))
+            setRole('GameMaster')
+            setTeamId(0)
+            setNotice(`Spiel #${message.payload.game_id} ist bereit. Du bist die Spielleitung von Team Blau.`)
+            pendingActionRef.current = 'join'
+            sendMessage({
+              type: 'InitParticipantRequest',
+              payload: {
+                part: 'GameMaster',
+                game_id: message.payload.game_id,
+                team_id: 0,
+              },
+            })
+            break
+          case 'InitParticipantResponse':
+            setView(message.payload.view)
+            setSession({
+              gameId: message.payload.game_id,
+              teamId: message.payload.team_id,
+              role: message.payload.part,
+            })
+            setNotice('')
+            pendingActionRef.current = 'game'
+            setBusy(false)
+            break
+          case 'SubmitClueResponse':
+          case 'GetGameViewResponse':
+            setView(message.payload.view)
+            setBusy(false)
+            break
+          case 'SubmitGuessResponse':
+            setView(message.payload.view)
+            setLastOutcome(message.payload.outcome)
+            setBusy(false)
+            break
+          case 'SkipTurnResponse':
+            setView(message.payload.view)
+            setLastOutcome(null)
+            setBusy(false)
+            break
+          case 'ErrorResponse':
+            setError(message.payload.text)
+            setErrorLocation(pendingActionRef.current)
+            setBusy(false)
+            break
+          case 'ServerNotice':
+            setNotice(message.payload.text)
+            break
+        }
+      })
+    }, 0)
+
+    return () => {
+      window.clearTimeout(connectTimer)
+      socket?.close()
+      if (socketRef.current === socket) socketRef.current = null
+    }
+  }, [sendMessage])
+
+  useEffect(() => {
+    if (!session || connection !== 'connected') return
+    const poll = window.setInterval(() => {
+      if (busy) return
+      pendingActionRef.current = 'game'
+      sendMessage({
+        type: 'GetGameViewRequest',
+        payload: { game_id: session.gameId },
+      })
+    }, 2500)
+    return () => window.clearInterval(poll)
+  }, [busy, connection, sendMessage, session])
+
+  function createGame(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    pendingActionRef.current = 'create'
+    setBusy(true)
+    setNotice('')
+    sendMessage({
+      type: 'InitGameRequest',
+      payload: {
+        team_count: teamCount,
+        width,
+        height,
+        cards_per_team: cardsPerTeam,
+        hardcore,
+      },
+    })
+  }
+
+  function joinGame(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!/^[0-9]{9}$/.test(gameId)) {
+      setError('Bitte gib einen 9-stelligen Spielcode ein.')
+      setErrorLocation('join')
+      return
+    }
+    const parsedGameId = Number(gameId)
+    pendingActionRef.current = 'join'
+    setBusy(true)
+    setNotice('')
+    sendMessage({
+      type: 'InitParticipantRequest',
+      payload: { part: role, game_id: parsedGameId, team_id: teamId },
+    })
+  }
+
+  function submitClue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!session) return
+    pendingActionRef.current = 'game'
+    setBusy(true)
+    sendMessage({
+      type: 'SubmitClueRequest',
+      payload: {
+        game_id: session.gameId,
+        clue,
+        word_count: wordCount,
+      },
+    })
+    setClue('')
+  }
+
+  function submitGuess(fieldIndex: number) {
+    if (!session || busy) return
+    pendingActionRef.current = 'game'
+    setBusy(true)
+    setLastOutcome(null)
+    sendMessage({
+      type: 'SubmitGuessRequest',
+      payload: { game_id: session.gameId, field_index: fieldIndex },
+    })
+  }
+
+  function skipTurn() {
+    if (!session || busy) return
+    pendingActionRef.current = 'game'
+    setBusy(true)
+    setLastOutcome(null)
+    sendMessage({
+      type: 'SkipTurnRequest',
+      payload: { game_id: session.gameId },
+    })
+  }
+
+  async function copyGameId() {
+    if (!view) return
+    try {
+      await navigator.clipboard.writeText(String(view.game_id))
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      setError('Spielnummer konnte nicht kopiert werden.')
+    }
+  }
+
+  if (!view || !session) {
+    return (
+      <main className="app-shell">
+        <Header connection={connection} />
+        <section className="welcome-layout">
+          <div className="welcome-copy">
+            <div className="eyebrow"><Sparkles size={15} /> DAS WORTSPIEL FÜR DEIN TEAM</div>
+            <h1>
+              Ein Wort.
+              <br />
+              <span>Ein genialer</span>
+              <br />
+              Hinweis.
+            </h1>
+            <p className="welcome-description">
+              Finde die Wörter deines Teams. Denk um die Ecke, lies zwischen den
+              Zeilen — und pass auf den Assassinen auf.
+            </p>
+            <div className="welcome-points">
+              <span><Users size={16} /> 2–4 Teams</span>
+              <span><Eye size={16} /> Geheime Rollen</span>
+              <span><Lightbulb size={16} /> Gute Hinweise</span>
+            </div>
+            <div className="scribble" aria-hidden="true">
+              <ArrowDownRight size={35} />
+              <span>Bereit für eine Runde?</span>
+            </div>
+          </div>
+
+          <div className="setup-card">
+            <div className="connection-line">
+              <span className={`connection-dot connection-dot--${connection}`} />
+              {connection === 'connected'
+                ? 'Mit dem Spielserver verbunden'
+                : connection === 'connecting'
+                  ? 'Verbinde mit dem Spielserver …'
+                  : 'Spielserver nicht erreichbar'}
+            </div>
+
+            <div className="setup-heading">
+              <div>
+                <span className="section-kicker">LOS GEHT’S</span>
+                <h2>Dein Spiel, deine Runde.</h2>
+              </div>
+              <div className="card-mark"><span /><span /><span /></div>
+            </div>
+
+            {notice && <div className="notice-banner"><Check size={17} />{notice}</div>}
+            {error && errorLocation === 'connection' && <div className="error-banner" role="alert">{error}</div>}
+
+            <form className="setup-form" onSubmit={createGame}>
+              <div className="form-section-title">
+                <span className="step-number">01</span>
+                <div>
+                  <strong>Neues Spiel erstellen</strong>
+                  <small>Stelle dein Spielfeld zusammen</small>
+                </div>
+              </div>
+
+              <div className="field-grid field-grid--three">
+                <label>
+                  <span>Teams</span>
+                  <select value={teamCount} onChange={(event) => setTeamCount(Number(event.target.value))}>
+                    {[2, 3, 4].map((count) => <option key={count} value={count}>{count} Teams</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>Breite</span>
+                  <select value={width} onChange={(event) => setWidth(Number(event.target.value))}>
+                    {[5, 6, 7].map((size) => <option key={size} value={size}>{size} Felder</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span>Höhe</span>
+                  <select value={height} onChange={(event) => setHeight(Number(event.target.value))}>
+                    {[5, 6, 7].map((size) => <option key={size} value={size}>{size} Felder</option>)}
+                  </select>
+                </label>
+              </div>
+
+              <label className="range-label">
+                <span>Karten pro Team <b>{cardsPerTeam}</b></span>
+                <input
+                  type="range"
+                  min="6"
+                  max="12"
+                  value={cardsPerTeam}
+                  onChange={(event) => setCardsPerTeam(Number(event.target.value))}
+                />
+                <span className="range-hint"><span>6 Karten</span><span>12 Karten</span></span>
+              </label>
+
+              <label className="toggle-row">
+                <span className="toggle-icon"><Shield size={17} /></span>
+                <span className="toggle-copy">
+                  <strong>Hardcore-Modus</strong>
+                  <small>Alle neutralen Felder werden zu Assassinen.</small>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={hardcore}
+                  onChange={(event) => setHardcore(event.target.checked)}
+                />
+              </label>
+
+              {!setupIsValid && (
+                <p className="setup-warning" role="status">
+                  Für diese Team- und Kartenzahl ist das Spielfeld zu klein.
+                </p>
+              )}
+              {error && errorLocation === 'create' && <div className="error-banner" role="alert">{error}</div>}
+              <button className="primary-button" type="submit" disabled={busy || connection !== 'connected' || !setupIsValid}>
+                {busy ? 'Einen Moment …' : 'Spiel erstellen'}
+                <ArrowRight size={18} />
+              </button>
+            </form>
+
+            <div className="form-divider"><span>ODER MIT CODE BEITRETEN</span></div>
+
+            <form className="join-form" onSubmit={joinGame}>
+              <div className="form-section-title">
+                <span className="step-number step-number--muted">02</span>
+                <div>
+                  <strong>Spiel beitreten</strong>
+                  <small>Du hast schon eine Spielnummer?</small>
+                </div>
+              </div>
+              <div className="join-fields">
+                <label className="game-code-field">
+                  <span>Spielnummer</span>
+                  <input
+                    inputMode="numeric"
+                    placeholder="z. B. 123456789"
+                    value={gameId}
+                    onChange={(event) => setGameId(event.target.value)}
+                    minLength={9}
+                    maxLength={9}
+                    pattern="[0-9]{9}"
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Dein Team</span>
+                  <select value={teamId} onChange={(event) => setTeamId(Number(event.target.value))}>
+                    {(['Blue', 'Red', 'Green', 'Yellow'] as const).map((color, id) => (
+                      <option key={color} value={id}>{teamName(color)}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="role-select">
+                <span>Ich bin …</span>
+                <select value={role} onChange={(event) => setRole(event.target.value as Participant)}>
+                  <option value="Player">Spieler:in</option>
+                  <option value="GameMaster">Spielleitung</option>
+                </select>
+              </label>
+              <button className="secondary-button" type="submit" disabled={busy || connection !== 'connected'}>
+                Beitreten <ArrowRight size={17} />
+              </button>
+              {error && errorLocation === 'join' && <div className="error-banner" role="alert">{error}</div>}
+            </form>
+            <p className="privacy-note">Dein Team sieht nur aufgedeckte Karten. Versprochen.</p>
+          </div>
+        </section>
+        <footer className="page-footer">
+          <span>WORDSPIES <span className="footer-dot">•</span> GUTE WÖRTER, GUTE LEUTE</span>
+          <span>Made for curious minds.</span>
+        </footer>
+      </main>
+    )
+  }
+
+  const myTeam = view.teams.find((team) => team.id === session.teamId)
+  const activeTeamId = view.current_turn?.team_id ?? view.next_team
+  const activeTeam = view.teams.find((team) => team.id === activeTeamId)
+  const isGameMaster = session.role === 'GameMaster'
+  const isMyTurn = !isGameMaster && view.current_turn?.team_id === session.teamId
+  const canGiveClue =
+    isGameMaster && view.current_turn === null && view.next_team === session.teamId
+  const finished =
+    view.phase !== 'Lobby' && 'Finished' in view.phase ? view.phase.Finished : null
+  const isFinished = finished !== null
+  const losingTeam =
+    finished?.losing_team == null
+      ? undefined
+      : view.teams.find((team) => team.id === finished.losing_team)
+  const winners = finished?.winners
+    .map((winnerId) => view.teams.find((team) => team.id === winnerId))
+    .filter((team): team is Team => team !== undefined)
+
+  return (
+    <main className="app-shell game-shell">
+      <Header connection={connection} />
+      <section className="game-heading">
+        <div>
+          <div className="eyebrow"><span className="live-pulse" /> DIE RUNDE LÄUFT</div>
+          <h1>Wort für Wort.</h1>
+          <p>Augen auf, Köpfchen an — euer Team ist dran.</p>
+        </div>
+        <div className="room-pill">
+          <span>SPIELNUMMER</span>
+          <strong>#{view.game_id}</strong>
+          <button type="button" onClick={copyGameId} aria-label="Spielnummer kopieren">
+            {copied ? <Check size={16} /> : <Clipboard size={16} />}
+          </button>
+        </div>
+      </section>
+
+      {error && <div className="error-banner game-error" role="alert">{error}</div>}
+      {lastOutcome && (
+        <div className={`outcome-banner outcome-banner--${lastOutcome.toLowerCase()}`}>
+          <Sparkles size={17} /> {outcomeCopy[lastOutcome]}
+          <button type="button" onClick={() => setLastOutcome(null)} aria-label="Meldung schließen">×</button>
+        </div>
+      )}
+
+      <section className="game-layout">
+        <div className="board-panel">
+          <div className="board-topline">
+            <div className="board-caption">
+              <span className="board-caption-icon"><Eye size={16} /></span>
+              <span>
+                <strong>{isGameMaster ? 'Geheimer Schlüssel' : 'Das Spielfeld'}</strong>
+                <small>{view.board.width} × {view.board.height} Karten</small>
+              </span>
+            </div>
+            {isGameMaster ? (
+              <span className="role-badge role-badge--master"><Crown size={13} /> SPIELLEITUNG</span>
+            ) : (
+              <span className="role-badge role-badge--player"><Users size={13} /> {myTeam ? teamName(myTeam.color).toUpperCase() : 'TEAM'}</span>
+            )}
+          </div>
+
+          <div
+            className={`board-grid ${busy ? 'board-grid--busy' : ''}`}
+            style={{ gridTemplateColumns: `repeat(${view.board.width}, minmax(0, 1fr))` }}
+          >
+            {view.fields.map((field) => {
+              const assignedTeamId =
+                field.assignment &&
+                typeof field.assignment === 'object' &&
+                'Team' in field.assignment
+                  ? field.assignment.Team
+                  : null
+              const team = assignedTeamId === null
+                ? undefined
+                : view.teams.find((item) => item.id === assignedTeamId)
+              const revealRole = field.revealed || isGameMaster
+              const cardClass = field.assignment === 'Assassin'
+                ? 'assassin'
+                : field.assignment === 'Neutral'
+                  ? 'neutral'
+                  : team
+                    ? team.color.toLowerCase()
+                    : 'hidden'
+              const canClick = isMyTurn && !field.revealed && !busy
+              return (
+                <button
+                  className={`board-card board-card--${cardClass} ${field.revealed ? 'board-card--revealed' : ''} ${isGameMaster && field.revealed ? 'board-card--master-guessed' : ''} ${canClick ? 'board-card--clickable' : ''}`}
+                  key={field.index}
+                  type="button"
+                  onClick={() => submitGuess(field.index)}
+                  disabled={!canClick}
+                  aria-label={`${field.word}${field.revealed ? ', aufgedeckt' : ''}`}
+                >
+                  {revealRole && (
+                    <span className={`card-symbol card-symbol--${cardClass}`}>
+                      {cardClass === 'assassin' ? <Flag size={14} /> : cardClass === 'neutral' ? '—' : '✦'}
+                    </span>
+                  )}
+                  <span>{field.word}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="board-legend">
+            {view.teams.map((team) => (
+              <span key={team.id}><i style={{ backgroundColor: teamColors[team.color] }} />{teamName(team.color)}</span>
+            ))}
+            <span><i className="legend-neutral" />Neutral</span>
+            <span><i className="legend-assassin" />Assassine</span>
+          </div>
+        </div>
+
+        <aside className="game-sidebar">
+          <section className="sidebar-card turn-card">
+            <div className="sidebar-card-head">
+              <span className="section-kicker">ZUGSTATUS</span>
+              {isFinished ? <span className="status-tag status-tag--finished">BEENDET</span> : <span className="status-tag"><span /> LIVE</span>}
+            </div>
+            {isFinished ? (
+              <div className="finished-state">
+                <div className="finished-icon"><Flag size={21} /></div>
+                <h2>{finished?.losing_team === null ? 'Ein Team gewinnt!' : 'Runde vorbei.'}</h2>
+                <p>
+                  {finished && finished.losing_team !== null
+                    ? `${losingTeam ? teamName(losingTeam.color) : 'Ein Team'} hat den Assassinen erwischt.`
+                    : 'Alle Karten des Teams wurden gefunden.'}
+                </p>
+                {winners && winners.length > 0 && <strong className="winner-list">Sieg: {winners.map((team) => teamName(team.color)).join(' · ')}</strong>}
+              </div>
+            ) : (
+              <>
+                <div className="active-team-row">
+                  <span className="team-swatch" style={{ backgroundColor: activeTeam ? teamColors[activeTeam.color] : '#b5b6b2' }} />
+                  <div>
+                    <small>{view.current_turn ? 'JETZT AM RATEN' : 'ALS NÄCHSTES'}</small>
+                    <strong>{activeTeam ? teamName(activeTeam.color) : 'Wartet auf Zug'}</strong>
+                  </div>
+                  <ArrowRight size={19} />
+                </div>
+                {view.current_turn ? (
+                  <div className="clue-display">
+                    <span>DER HINWEIS</span>
+                    <strong>„{view.current_turn.clue}“</strong>
+                    <div className="guess-count">
+                      <span>{view.current_turn.guesses_remaining}</span>
+                      <small>Rateversuche<br />übrig</small>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="turn-hint">
+                    {isGameMaster && canGiveClue
+                      ? 'Dein Team ist dran. Gib einen cleveren Hinweis!'
+                      : `${activeTeam ? teamName(activeTeam.color) : 'Das nächste Team'} wartet auf einen Hinweis.`}
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+
+          <section className="sidebar-card teams-card">
+            <div className="sidebar-title-row">
+              <div><span className="section-kicker">AM TISCH</span><h2>Die Teams</h2></div>
+              <span className="people-emoji" aria-hidden="true">👥</span>
+            </div>
+            <div className="team-list">
+              {view.teams.map((team) => {
+                const counts = view.online_counts?.find((item) => item.team_id === team.id)
+                const playersOnline = counts?.players ?? 0
+                const gameMastersOnline = counts?.game_masters ?? 0
+                return (
+                  <div className={`team-row ${team.id === activeTeamId && !isFinished ? 'team-row--active' : ''}`} key={team.id}>
+                    <span className="team-swatch" style={{ backgroundColor: teamColors[team.color] }} />
+                    <span className="team-name">{teamName(team.color)}<small>{team.id === session.teamId ? 'Dein Team' : 'Gegnerteam'}</small></span>
+                    {team.id === activeTeamId && !isFinished && <span className="playing-label">AM ZUG</span>}
+                    <strong className="team-score" title="Bereits erratene Wörter">{team.score}</strong>
+                    <span
+                      className="online-count"
+                      aria-label={`${gameMastersOnline} Spielleitung und ${playersOnline} Spieler online`}
+                      title={`${gameMastersOnline} Spielleitung | ${playersOnline} Spieler`}
+                    >
+                      {gameMastersOnline}|{playersOnline}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+
+          {isGameMaster ? (
+            <section className="sidebar-card action-card">
+              <div className="action-heading">
+                <span className="action-icon"><Lightbulb size={18} /></span>
+                <div><span className="section-kicker">DEIN EINSATZ</span><h2>Hinweis geben</h2></div>
+              </div>
+              <form className="clue-form" onSubmit={submitClue}>
+                <label>
+                  <span>Dein Wort</span>
+                  <input
+                    value={clue}
+                    onChange={(event) => setClue(event.target.value)}
+                    placeholder="z. B. Wald"
+                    maxLength={40}
+                    required
+                    disabled={!canGiveClue || busy || isFinished}
+                  />
+                </label>
+                <label>
+                  <span>Anzahl Wörter</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="99"
+                    value={wordCount}
+                    onChange={(event) => setWordCount(Math.max(1, Number(event.target.value)))}
+                    required
+                    disabled={!canGiveClue || busy || isFinished}
+                  />
+                </label>
+                <button className="primary-button" type="submit" disabled={!canGiveClue || busy || !clue.trim() || isFinished}>
+                  Hinweis senden <ArrowRight size={17} />
+                </button>
+              </form>
+              <p className="action-footnote">Die Zahl gibt euch einen zusätzlichen Rateversuch.</p>
+            </section>
+          ) : (
+            <section className="sidebar-card action-card player-action">
+              <div className="action-heading">
+                <span className="action-icon"><Eye size={18} /></span>
+                <div><span className="section-kicker">DEIN ZUG</span><h2>Gut überlegen.</h2></div>
+              </div>
+              <p>
+                {isMyTurn
+                  ? 'Wählt eine Karte aus eurem Hinweis — oder beendet euren Zug, wenn ihr genug geraten habt.'
+                  : 'Wenn euer Team dran ist, tippt ihr auf die Karte, die zum Hinweis passt.'}
+              </p>
+              <button className="secondary-button skip-button" type="button" onClick={skipTurn} disabled={!isMyTurn || busy || isFinished}>
+                <SkipForward size={17} /> Zug überspringen
+              </button>
+              <p className="action-footnote">Überspringen deckt keine weitere Karte auf.</p>
+            </section>
+          )}
+
+          {lastOutcome && <div className="sidebar-feedback"><Sparkles size={15} />{outcomeCopy[lastOutcome]}</div>}
+          <div className="team-note"><Shield size={15} />Geheime Karten bleiben geheim.</div>
+        </aside>
+      </section>
+      <footer className="page-footer game-footer">
+        <span>SPIEL #{view.game_id} <span className="footer-dot">•</span> {myTeam ? teamName(myTeam.color).toUpperCase() : 'TEAM'} {isGameMaster ? '· SPIELLEITUNG' : '· SPIELER:IN'}</span>
+        <button type="button" className="refresh-button" onClick={() => sendMessage({ type: 'GetGameViewRequest', payload: { game_id: session.gameId } })}>
+          <RotateCw size={13} /> Aktualisieren
+        </button>
+      </footer>
+    </main>
+  )
+}
+
+function Header({ connection }: { connection: 'connecting' | 'connected' | 'disconnected' }) {
+  return (
+    <header className="site-header">
+      <a className="brand" href="/" aria-label="WordSpies Startseite">
+        <span className="brand-icon"><span /><span /><span /></span>
+        <span className="brand-word">code<span>names</span><small>WORD PARTY</small></span>
+      </a>
+      <div className="header-right">
+        <span className="header-tag"><Radio size={13} /> ONLINE EDITION</span>
+        <span className={`connection-status connection-status--${connection}`}>
+          {connection === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
+          {connection === 'connected' ? 'VERBUNDEN' : connection === 'connecting' ? 'VERBINDET' : 'OFFLINE'}
+        </span>
+      </div>
+    </header>
+  )
+}
+
+export default App

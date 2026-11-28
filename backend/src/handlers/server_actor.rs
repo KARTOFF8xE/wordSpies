@@ -1,5 +1,6 @@
 use actix::Actor;
 use actix::prelude::*;
+use rand::Rng;
 use std::io::{Error as IoError, ErrorKind};
 
 use crate::messages::internal::{
@@ -10,6 +11,27 @@ use crate::messages::internal::{
     SubmitGuessResponseInternal,
 };
 use crate::models::common::{Game, GameState, Participant};
+
+const MIN_GAME_ID: usize = 100_000_000;
+const MAX_GAME_ID_EXCLUSIVE: usize = 1_000_000_000;
+const GAME_ID_SPACE: usize = MAX_GAME_ID_EXCLUSIVE - MIN_GAME_ID;
+
+fn generate_game_id(games: &[Game]) -> std::io::Result<usize> {
+    if games.len() >= GAME_ID_SPACE {
+        return Err(IoError::new(
+            ErrorKind::OutOfMemory,
+            "all nine-digit game IDs are taken",
+        ));
+    }
+
+    let mut rng = rand::rng();
+    loop {
+        let game_id = rng.random_range(MIN_GAME_ID..MAX_GAME_ID_EXCLUSIVE);
+        if games.iter().all(|game| game.id != game_id) {
+            return Ok(game_id);
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct ServerActor {
@@ -67,40 +89,17 @@ impl Handler<InitGameRequestInternal> for ServerActor {
             return Ok(true);
         }
 
-        let mut counter: usize = 0;
-        let mut id_already_exists: bool;
-
-        loop {
-            id_already_exists = false;
-            for game in self.games.iter() {
-                if counter == game.id {
-                    counter += 1;
-                    id_already_exists = true;
-                    break;
-                }
-            }
-
-            if !id_already_exists {
-                break;
-            }
-
-            if counter == size_of::<usize>() {
-                return Err(IoError::new(
-                    ErrorKind::OutOfMemory,
-                    "all valid game_ids are taken",
-                ));
-            }
-        }
-        log::info!("creating new game with id: {}", counter);
+        let game_id = generate_game_id(&self.games)?;
+        log::info!("creating new game with id: {}", game_id);
         self.games.push(Game {
-            id: counter,
+            id: game_id,
             participants: Vec::new(),
             state,
         });
 
         msg.requesting_actor_address
             .do_send(InitGameResponseInternal {
-                game_id: Ok(counter),
+                game_id: Ok(game_id),
             });
         Ok(true)
     }
@@ -275,5 +274,27 @@ impl Handler<GetGameViewInternal> for ServerActor {
             .map_err(|err| IoError::new(ErrorKind::PermissionDenied, err.to_string()));
         msg.address.do_send(GetGameViewResponseInternal { result });
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_game_ids_are_nine_digits_and_unique() {
+        let state = GameState::with_setup(2, 5, 5, 8, false).unwrap();
+        let mut games = Vec::new();
+
+        for _ in 0..100 {
+            let game_id = generate_game_id(&games).unwrap();
+            assert!((MIN_GAME_ID..MAX_GAME_ID_EXCLUSIVE).contains(&game_id));
+            assert!(games.iter().all(|game: &Game| game.id != game_id));
+            games.push(Game {
+                id: game_id,
+                participants: Vec::new(),
+                state: state.clone(),
+            });
+        }
     }
 }
