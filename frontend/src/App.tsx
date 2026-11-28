@@ -23,6 +23,7 @@ import './App.css'
 type Participant = 'Player' | 'GameMaster'
 type Assignment = { Team: number } | 'Neutral' | 'Assassin'
 type GuessOutcome = 'Correct' | 'Incorrect' | 'Assassin' | 'Ignored'
+type ErrorLocation = 'connection' | 'create' | 'join' | 'game'
 
 interface Team {
   id: number
@@ -107,12 +108,14 @@ const outcomeCopy: Record<GuessOutcome, string> = {
 
 function App() {
   const socketRef = useRef<WebSocket | null>(null)
+  const pendingActionRef = useRef<Exclude<ErrorLocation, 'connection'>>('join')
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>(
     'connecting',
   )
   const [view, setView] = useState<GameView | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [error, setError] = useState('')
+  const [errorLocation, setErrorLocation] = useState<ErrorLocation>('connection')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [lastOutcome, setLastOutcome] = useState<GuessOutcome | null>(null)
@@ -134,6 +137,7 @@ function App() {
     const socket = socketRef.current
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       setError('Keine Verbindung zum Spielserver. Bitte Seite neu laden.')
+      setErrorLocation(pendingActionRef.current)
       return false
     }
     setError('')
@@ -156,6 +160,7 @@ function App() {
       socket.addEventListener('error', () => {
         setConnection('disconnected')
         setError('Verbindung zum Spielserver fehlgeschlagen.')
+        setErrorLocation('connection')
       })
       socket.addEventListener('message', (event: MessageEvent<string>) => {
         let message: ServerMessage
@@ -163,6 +168,7 @@ function App() {
           message = JSON.parse(event.data) as ServerMessage
         } catch {
           setError('Der Server hat eine ungültige Antwort gesendet.')
+          setErrorLocation(pendingActionRef.current)
           setBusy(false)
           return
         }
@@ -173,6 +179,7 @@ function App() {
             setRole('GameMaster')
             setTeamId(0)
             setNotice(`Spiel #${message.payload.game_id} ist bereit. Du bist die Spielleitung von Team Blau.`)
+            pendingActionRef.current = 'join'
             sendMessage({
               type: 'InitParticipantRequest',
               payload: {
@@ -190,6 +197,7 @@ function App() {
               role: message.payload.part,
             })
             setNotice('')
+            pendingActionRef.current = 'game'
             setBusy(false)
             break
           case 'SubmitClueResponse':
@@ -209,6 +217,7 @@ function App() {
             break
           case 'ErrorResponse':
             setError(message.payload.text)
+            setErrorLocation(pendingActionRef.current)
             setBusy(false)
             break
           case 'ServerNotice':
@@ -228,16 +237,19 @@ function App() {
   useEffect(() => {
     if (!session || connection !== 'connected') return
     const poll = window.setInterval(() => {
+      if (busy) return
+      pendingActionRef.current = 'game'
       sendMessage({
         type: 'GetGameViewRequest',
         payload: { game_id: session.gameId },
       })
     }, 2500)
     return () => window.clearInterval(poll)
-  }, [connection, sendMessage, session])
+  }, [busy, connection, sendMessage, session])
 
   function createGame(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    pendingActionRef.current = 'create'
     setBusy(true)
     setNotice('')
     sendMessage({
@@ -257,8 +269,10 @@ function App() {
     const parsedGameId = Number(gameId)
     if (!Number.isSafeInteger(parsedGameId) || parsedGameId < 0) {
       setError('Bitte gib eine gültige Spielnummer ein.')
+      setErrorLocation('join')
       return
     }
+    pendingActionRef.current = 'join'
     setBusy(true)
     setNotice('')
     sendMessage({
@@ -270,6 +284,7 @@ function App() {
   function submitClue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!session) return
+    pendingActionRef.current = 'game'
     setBusy(true)
     sendMessage({
       type: 'SubmitClueRequest',
@@ -284,6 +299,7 @@ function App() {
 
   function submitGuess(fieldIndex: number) {
     if (!session || busy) return
+    pendingActionRef.current = 'game'
     setBusy(true)
     setLastOutcome(null)
     sendMessage({
@@ -294,6 +310,7 @@ function App() {
 
   function skipTurn() {
     if (!session || busy) return
+    pendingActionRef.current = 'game'
     setBusy(true)
     setLastOutcome(null)
     sendMessage({
@@ -361,7 +378,7 @@ function App() {
             </div>
 
             {notice && <div className="notice-banner"><Check size={17} />{notice}</div>}
-            {error && <div className="error-banner" role="alert">{error}</div>}
+            {error && errorLocation === 'connection' && <div className="error-banner" role="alert">{error}</div>}
 
             <form className="setup-form" onSubmit={createGame}>
               <div className="form-section-title">
@@ -423,6 +440,7 @@ function App() {
                   Für diese Team- und Kartenzahl ist das Spielfeld zu klein.
                 </p>
               )}
+              {error && errorLocation === 'create' && <div className="error-banner" role="alert">{error}</div>}
               <button className="primary-button" type="submit" disabled={busy || connection !== 'connected' || !setupIsValid}>
                 {busy ? 'Einen Moment …' : 'Spiel erstellen'}
                 <ArrowRight size={18} />
@@ -469,6 +487,7 @@ function App() {
               <button className="secondary-button" type="submit" disabled={busy || connection !== 'connected'}>
                 Beitreten <ArrowRight size={17} />
               </button>
+              {error && errorLocation === 'join' && <div className="error-banner" role="alert">{error}</div>}
             </form>
             <p className="privacy-note">Dein Team sieht nur aufgedeckte Karten. Versprochen.</p>
           </div>
