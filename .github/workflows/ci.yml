@@ -1,4 +1,4 @@
-name: Rust tests
+name: CI
 
 on:
   push:
@@ -19,7 +19,24 @@ jobs:
           components: clippy, rustfmt
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
+        working-directory: backend
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
+        working-directory: backend
       - name: Run all tests in Docker
         run: docker build --target test --tag codenames:test .
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Lint frontend
+        run: npm run lint
+        working-directory: frontend
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
