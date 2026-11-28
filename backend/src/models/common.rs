@@ -546,11 +546,19 @@ pub struct GameView {
     pub game_id: usize,
     pub board: BoardConfig,
     pub teams: Vec<Team>,
+    pub online_counts: Vec<TeamOnlineCounts>,
     pub turn_order: Vec<TeamId>,
     pub next_team: Option<TeamId>,
     pub current_turn: Option<TurnState>,
     pub fields: Vec<FieldView>,
     pub phase: GamePhase,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamOnlineCounts {
+    pub team_id: TeamId,
+    pub players: usize,
+    pub game_masters: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -683,6 +691,16 @@ impl Game {
             game_id: self.id,
             board: self.state.board.clone(),
             teams: self.state.teams.clone(),
+            online_counts: self
+                .state
+                .teams
+                .iter()
+                .map(|team| TeamOnlineCounts {
+                    team_id: team.id,
+                    players: self.online_participant_count(team.id, &Participant::Player),
+                    game_masters: self.online_participant_count(team.id, &Participant::GameMaster),
+                })
+                .collect(),
             turn_order: self.state.turn_order.clone(),
             next_team: self.state.next_team(),
             current_turn: self.state.current_turn.clone(),

@@ -47,6 +47,11 @@ interface GameView {
     hardcore: boolean
   }
   teams: Team[]
+  online_counts: {
+    team_id: number
+    players: number
+    game_masters: number
+  }[]
   turn_order: number[]
   next_team: number | null
   current_turn: {
@@ -666,17 +671,29 @@ function App() {
           <section className="sidebar-card teams-card">
             <div className="sidebar-title-row">
               <div><span className="section-kicker">AM TISCH</span><h2>Die Teams</h2></div>
-              <Users size={18} />
+              <span className="people-emoji" aria-hidden="true">👥</span>
             </div>
             <div className="team-list">
-              {view.teams.map((team) => (
-                <div className={`team-row ${team.id === activeTeamId && !isFinished ? 'team-row--active' : ''}`} key={team.id}>
-                  <span className="team-swatch" style={{ backgroundColor: teamColors[team.color] }} />
-                  <span className="team-name">{teamName(team.color)}<small>{team.id === session.teamId ? 'Dein Team' : 'Gegnerteam'}</small></span>
-                  {team.id === activeTeamId && !isFinished && <span className="playing-label">AM ZUG</span>}
-                  <strong className="team-score">{team.score}</strong>
-                </div>
-              ))}
+              {view.teams.map((team) => {
+                const counts = view.online_counts?.find((item) => item.team_id === team.id)
+                const playersOnline = counts?.players ?? 0
+                const gameMastersOnline = counts?.game_masters ?? 0
+                return (
+                  <div className={`team-row ${team.id === activeTeamId && !isFinished ? 'team-row--active' : ''}`} key={team.id}>
+                    <span className="team-swatch" style={{ backgroundColor: teamColors[team.color] }} />
+                    <span className="team-name">{teamName(team.color)}<small>{team.id === session.teamId ? 'Dein Team' : 'Gegnerteam'}</small></span>
+                    {team.id === activeTeamId && !isFinished && <span className="playing-label">AM ZUG</span>}
+                    <strong className="team-score" title="Bereits erratene Wörter">{team.score}</strong>
+                    <span
+                      className="online-count"
+                      aria-label={`${gameMastersOnline} Spielleitung und ${playersOnline} Spieler online`}
+                      title={`${gameMastersOnline} Spielleitung | ${playersOnline} Spieler`}
+                    >
+                      {gameMastersOnline}|{playersOnline}
+                    </span>
+                  </div>
+                )
+              })}
             </div>
           </section>
 
