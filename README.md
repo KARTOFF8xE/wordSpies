@@ -13,13 +13,15 @@ Spiele unterstützen zwei bis vier Teams, rechteckige Spielfelder von 5×5 bis
 
 ## Eigene Wortliste
 
-Vor dem Start muss eine eigene Wortliste unter
-`backend/wordlist/words.txt` angelegt werden. Das Verzeichnis
-`backend/wordlist/` ist von Git ausgeschlossen; die Datei wird daher nicht mit
-dem Projekt ausgeliefert und muss in jeder lokalen oder Deployment-Umgebung
-selbst erstellt werden.
+Vor dem Start muss mindestens eine eigene Wortliste im Verzeichnis
+`backend/wordlist/` angelegt werden. Das Verzeichnis ist von Git ausgeschlossen;
+die Listen werden nicht mit dem Projekt ausgeliefert und müssen in jeder lokalen
+oder Deployment-Umgebung selbst bereitgestellt werden. Das Backend lädt
+automatisch alle nicht versteckten regulären Dateien direkt in diesem Verzeichnis;
+die Dateiendung ist dabei unerheblich. Versteckte Dateien wie `.keep` werden
+ignoriert.
 
-Die Datei enthält **ein Wort pro Zeile**, zum Beispiel:
+Jede Wortlistendatei enthält **einen Eintrag pro Zeile**, zum Beispiel:
 
 ```text
 Stern
@@ -28,10 +30,10 @@ EC-Karte
 ```
 
 Leere Zeilen werden ignoriert, Leerzeichen am Zeilenanfang und -ende entfernt
-und doppelte Wörter nur einmal verwendet. Die Liste muss mindestens so viele
-unterschiedliche Wörter enthalten wie das Spielfeld Karten hat: 25 für das
-Standardbrett (5×5), bis zu 49 für das größte Brett (7×7). Beim Erstellen eines
-Spiels werden daraus zufällige Wörter ausgewählt.
+und doppelte Einträge über alle Dateien hinweg nur einmal verwendet. Die kombinierten
+Listen müssen mindestens so viele unterschiedliche Einträge enthalten wie das Spielfeld
+Karten hat: 25 für das Standardbrett (5×5), bis zu 49 für das größte Brett (7×7).
+Beim Erstellen eines Spiels werden daraus zufällige Wörter ausgewählt.
 
 ## Lokal starten
 
