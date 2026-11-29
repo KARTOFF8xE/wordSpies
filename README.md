@@ -11,6 +11,28 @@ Spiele unterstützen zwei bis vier Teams, rechteckige Spielfelder von 5×5 bis
 - `backend/` — Rust-/Actix-WebSocket-Server, Tests und Wortliste
 - `frontend/` — React-, TypeScript- und Vite-Weboberfläche
 
+## Eigene Wortliste
+
+Vor dem Start muss eine eigene Wortliste unter
+`backend/wordlist/words.txt` angelegt werden. Das Verzeichnis
+`backend/wordlist/` ist von Git ausgeschlossen; die Datei wird daher nicht mit
+dem Projekt ausgeliefert und muss in jeder lokalen oder Deployment-Umgebung
+selbst erstellt werden.
+
+Die Datei enthält **ein Wort pro Zeile**, zum Beispiel:
+
+```text
+Stern
+Mond
+EC-Karte
+```
+
+Leere Zeilen werden ignoriert, Leerzeichen am Zeilenanfang und -ende entfernt
+und doppelte Wörter nur einmal verwendet. Die Liste muss mindestens so viele
+unterschiedliche Wörter enthalten wie das Spielfeld Karten hat: 25 für das
+Standardbrett (5×5), bis zu 49 für das größte Brett (7×7). Beim Erstellen eines
+Spiels werden daraus zufällige Wörter ausgewählt.
+
 ## Lokal starten
 
 Voraussetzungen: Rust/Cargo sowie Node.js 22 oder neuer und npm.

@@ -456,22 +456,25 @@ fn only_a_player_from_the_active_team_can_skip() {
 }
 
 #[test]
-fn word_list_loader_returns_unique_non_affix_lemmas() {
-    let source = Cursor::new(
-        "Lemma,URL,Wortart\nStern,url,Substantiv\n-weise,url,Affix\nMond,url,Substantiv\nStern,url,Substantiv\nEC-Karte,url,Substantiv\n",
-    );
+fn word_list_loader_returns_unique_nonempty_trimmed_lines() {
+    let source = Cursor::new("  Stern  \n\n-weise\nMond\nStern\nEC-Karte\n");
 
-    let words = crate::wordlist::random_words_from_reader(source, 3).unwrap();
+    let words = crate::wordlist::random_words_from_reader(source, 4).unwrap();
 
     assert_eq!(
         words.into_iter().collect::<HashSet<_>>(),
-        HashSet::from(["Stern".into(), "Mond".into(), "EC-Karte".into()])
+        HashSet::from([
+            "Stern".into(),
+            "-weise".into(),
+            "Mond".into(),
+            "EC-Karte".into(),
+        ])
     );
 }
 
 #[test]
 fn word_list_loader_reports_when_there_are_not_enough_unique_words() {
-    let source = Cursor::new("Lemma,Wortart\nStern,Substantiv\nStern,Substantiv\n");
+    let source = Cursor::new("Stern\nStern\n\n");
 
     assert!(matches!(
         crate::wordlist::random_words_from_reader(source, 2),
