@@ -1,6 +1,21 @@
 use super::*;
 use std::collections::HashSet;
 use std::io::Cursor;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn temporary_wordlist_directory() -> PathBuf {
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "wordspies-wordlists-{}-{nonce}",
+        std::process::id()
+    ));
+    std::fs::create_dir(&path).unwrap();
+    path
+}
 
 fn game_with_active_turn(assignments: Vec<FieldAssignment>) -> (Game, ParticipantId) {
     let mut state = GameState::with_setup(3, 5, 5, 6, false).unwrap();
@@ -459,7 +474,8 @@ fn only_a_player_from_the_active_team_can_skip() {
 fn word_list_loader_returns_unique_nonempty_trimmed_lines() {
     let source = Cursor::new("  Stern  \n\n-weise\nMond\nStern\nEC-Karte\n");
 
-    let words = crate::wordlist::random_words_from_reader(source, 4).unwrap();
+    let words =
+        crate::wordlist::random_words_from_readers([(PathBuf::from("reader"), source)], 4).unwrap();
 
     assert_eq!(
         words.into_iter().collect::<HashSet<_>>(),
@@ -477,11 +493,57 @@ fn word_list_loader_reports_when_there_are_not_enough_unique_words() {
     let source = Cursor::new("Stern\nStern\n\n");
 
     assert!(matches!(
-        crate::wordlist::random_words_from_reader(source, 2),
+        crate::wordlist::random_words_from_readers([(PathBuf::from("reader"), source)], 2),
         Err(crate::wordlist::WordListError::NotEnoughWords {
             required: 2,
             available: 1
         })
+    ));
+}
+
+#[test]
+fn directory_loader_combines_all_visible_files_and_skips_hidden_files() {
+    let directory = temporary_wordlist_directory();
+    std::fs::write(directory.join("A1"), "Birne\nApfel\n").unwrap();
+    std::fs::write(directory.join("A2"), "Apfel\nWolke\n").unwrap();
+    std::fs::write(directory.join(".keep"), "").unwrap();
+
+    let result = crate::wordlist::load_random_words_from_directory(&directory, 3);
+    std::fs::remove_dir_all(&directory).unwrap();
+    let words = result.unwrap();
+
+    assert_eq!(
+        words.into_iter().collect::<HashSet<_>>(),
+        HashSet::from(["Birne".into(), "Apfel".into(), "Wolke".into()])
+    );
+}
+
+#[test]
+fn directory_loader_rejects_csv_formatted_files() {
+    let directory = temporary_wordlist_directory();
+    std::fs::write(directory.join("valid"), "Birne\nApfel\n").unwrap();
+    std::fs::write(directory.join("invalid"), "Lemma,URL,Wortart\n").unwrap();
+
+    let result = crate::wordlist::load_random_words_from_directory(&directory, 1);
+    std::fs::remove_dir_all(&directory).unwrap();
+
+    assert!(matches!(
+        result,
+        Err(crate::wordlist::WordListError::InvalidFormat { line: 1, .. })
+    ));
+}
+
+#[test]
+fn directory_loader_rejects_empty_files() {
+    let directory = temporary_wordlist_directory();
+    std::fs::write(directory.join("empty"), "").unwrap();
+
+    let result = crate::wordlist::load_random_words_from_directory(&directory, 1);
+    std::fs::remove_dir_all(&directory).unwrap();
+
+    assert!(matches!(
+        result,
+        Err(crate::wordlist::WordListError::EmptyList { .. })
     ));
 }
 
