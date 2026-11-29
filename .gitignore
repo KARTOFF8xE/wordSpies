@@ -2,3 +2,6 @@
 /backend/target
 /frontend/node_modules
 /frontend/dist
+
+/backend/wordlist/*
+!/backend/wordlist/.keep
