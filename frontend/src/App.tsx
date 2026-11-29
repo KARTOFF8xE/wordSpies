@@ -652,9 +652,20 @@ function App() {
                   <div className="clue-display">
                     <span>DER HINWEIS</span>
                     <strong>„{view.current_turn.clue}“</strong>
-                    <div className="guess-count">
-                      <span>{view.current_turn.guesses_remaining}</span>
-                      <small>Rateversuche<br />übrig</small>
+                    <div
+                      className="guess-count"
+                      role="group"
+                      aria-label={`${view.current_turn.word_count} plus 1 Rateversuche erlaubt, ${view.current_turn.guesses_remaining} übrig`}
+                    >
+                      <div className="guess-count__group">
+                        <strong className="guess-count__allowed">{view.current_turn.word_count}+1</strong>
+                        <small>ERLAUBT</small>
+                      </div>
+                      <span className="guess-count__divider" aria-hidden="true" />
+                      <div className="guess-count__group">
+                        <span className="guess-count__remaining">{view.current_turn.guesses_remaining}</span>
+                        <small>ÜBRIG</small>
+                      </div>
                     </div>
                   </div>
                 ) : (
