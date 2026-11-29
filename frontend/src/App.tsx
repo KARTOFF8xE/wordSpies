@@ -781,7 +781,7 @@ function Header({ connection }: { connection: 'connecting' | 'connected' | 'disc
     <header className="site-header">
       <a className="brand" href="/" aria-label="WordSpies Startseite">
         <span className="brand-icon"><span /><span /><span /></span>
-        <span className="brand-word">code<span>names</span><small>WORD PARTY</small></span>
+        <span className="brand-word">Word<span>Spies</span><small>WORD PARTY</small></span>
       </a>
       <div className="header-right">
         <span className="header-tag"><Radio size={13} /> ONLINE EDITION</span>
