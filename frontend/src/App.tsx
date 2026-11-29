@@ -653,8 +653,7 @@ function App() {
                     <span>DER HINWEIS</span>
                     <strong>„{view.current_turn.clue}“</strong>
                     <div className="guess-count">
-                      <span>{view.current_turn.guesses_remaining}</span>
-                      <small>Rateversuche<br />übrig</small>
+                      <span>{view.current_turn.word_count}+1</span>
                     </div>
                   </div>
                 ) : (
