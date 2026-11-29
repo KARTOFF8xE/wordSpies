@@ -654,6 +654,7 @@ function App() {
                     <strong>„{view.current_turn.clue}“</strong>
                     <div className="guess-count">
                       <span>{view.current_turn.word_count}+1</span>
+                      <small>Rateversuche</small>
                     </div>
                   </div>
                 ) : (
