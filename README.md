@@ -6,6 +6,13 @@ Spiele unterstützen zwei bis vier Teams, rechteckige Spielfelder von 5×5 bis
 Überspringen eines Zuges. Jedes Spiel erhält einen zufälligen, eindeutigen
 9-stelligen Spielcode.
 
+## Inspiration
+
+WordSpies ist von **Codenames** inspiriert. Ein großes Dankeschön an die
+Entwickler:innen von Codenames und Czech Games Edition für die Inspiration!
+WordSpies ist ein unabhängiges Projekt und steht in keiner Verbindung zu Czech
+Games Edition und Codenames.
+
 ## Projektstruktur
 
 - `backend/` — Rust-/Actix-WebSocket-Server, Tests und Wortliste
