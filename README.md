@@ -149,9 +149,25 @@ des Release-PRs aktualisiert der Bot die Version in `backend/Cargo.toml` und
 `backend/Cargo.lock` und erstellt ein GitHub Release mit `v`-Tag.
 
 Für jedes veröffentlichte Release baut die Pipeline ein Linux-x86_64-Binary und
-hängt ein `.tar.gz`-Archiv sowie dessen SHA-256-Prüfsumme an. Das Archiv enthält
-eine leere `wordlist/`; vor dem Start müssen dort eigene Wortlisten abgelegt
-werden.
+hängt ein `.tar.gz`-Archiv, ein AppImage und deren SHA-256-Prüfsummen an. Das
+AppImage enthält das Backend, legt aber keine Wortliste bei. Sie muss unter
+`$XDG_DATA_HOME/wordspies/wordlist/` abgelegt werden (standardmäßig
+`~/.local/share/wordspies/wordlist/`).
+
+Außerdem veröffentlicht die Pipeline ein Docker-Image in der GitHub Container
+Registry. Es erhält ausschließlich den jeweiligen Versionstag, zum Beispiel
+`ghcr.io/kartoff8xe/codenames:v0.2.0`; ein `latest`-Tag wird nicht veröffentlicht.
+Die Wortliste wird zur Laufzeit eingebunden, zum Beispiel:
+
+```sh
+VERSION=v0.2.0
+docker run --rm -p 8080:8080 \
+  -v "$PWD/wordlist:/app/wordlist:ro" \
+  "ghcr.io/kartoff8xe/codenames:${VERSION}"
+```
+
+Die Wortlistendateien werden nicht in die Release-Artefakte oder das Image
+kopiert.
 
 Für korrekte automatische Versionssprünge müssen PR-Titel dem Conventional-
 Commits-Format folgen (bei Squash-Merges wird der Titel zum Commit):

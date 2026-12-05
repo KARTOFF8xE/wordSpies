@@ -9,6 +9,7 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
+  packages: write
 
 jobs:
   release-please:
@@ -32,7 +33,7 @@ jobs:
         with:
           targets: x86_64-unknown-linux-gnu
 
-      - name: Build Linux binary
+      - name: Build Linux release binary
         if: steps.release.outputs['backend--release_created'] == 'true'
         run: cargo build --release --locked --target x86_64-unknown-linux-gnu
         working-directory: backend
@@ -49,6 +50,32 @@ jobs:
           tar -czf "dist/${asset}" -C dist wordspies README.md wordlist
           (cd dist && sha256sum "${asset}" > "${asset}.sha256")
 
+      - name: Build AppImage
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs['backend--tag_name'] }}
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+            --output linuxdeploy.AppImage
+          chmod +x linuxdeploy.AppImage
+
+          ./linuxdeploy.AppImage --appimage-extract-and-run \
+            --appdir AppDir \
+            --executable backend/target/x86_64-unknown-linux-gnu/release/wordspies \
+            --desktop-file packaging/appimage/wordspies.desktop \
+            --icon-file packaging/appimage/wordspies.svg
+          rm AppDir/AppRun
+          cp packaging/appimage/AppRun AppDir/AppRun
+          cp packaging/appimage/wordspies.xpm AppDir/wordspies.xpm
+          chmod +x AppDir/AppRun
+
+          appimage="wordspies-${RELEASE_TAG}-x86_64.AppImage"
+          ARCH=x86_64 LDAI_OUTPUT="${GITHUB_WORKSPACE}/dist/${appimage}" LDAI_NO_APPSTREAM=1 \
+            ./linuxdeploy.AppImage --appimage-extract-and-run \
+            --appdir AppDir --output appimage
+          (cd dist && sha256sum "${appimage}" > "${appimage}.sha256")
+
       - name: Upload release assets
         if: steps.release.outputs['backend--release_created'] == 'true'
         uses: softprops/action-gh-release@v2
@@ -57,6 +84,35 @@ jobs:
           files: |
             dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64-unknown-linux-gnu.tar.gz
             dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64-unknown-linux-gnu.tar.gz.sha256
+            dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64.AppImage
+            dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64.AppImage.sha256
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set GHCR image name
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:${{ steps.release.outputs['backend--tag_name'] }}

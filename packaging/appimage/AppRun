@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+data_home="${XDG_DATA_HOME:-${HOME}/.local/share}"
+wordspies_home="${data_home}/wordspies"
+mkdir -p "${wordspies_home}/wordlist"
+cd "${wordspies_home}"
+
+exec "${APPDIR}/usr/bin/wordspies" "$@"
