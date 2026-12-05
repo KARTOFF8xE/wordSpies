@@ -37,7 +37,7 @@ jobs:
 
       - name: Set up Rust
         if: steps.release.outputs['backend--release_created'] == 'true'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.88.0
         with:
           targets: x86_64-unknown-linux-gnu
 
@@ -66,6 +66,8 @@ jobs:
           curl --fail --location --retry 3 \
             https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
             --output linuxdeploy.AppImage
+          echo '36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1  linuxdeploy.AppImage' \
+            | sha256sum --check --strict
           chmod +x linuxdeploy.AppImage
 
           ./linuxdeploy.AppImage --appimage-extract-and-run \
