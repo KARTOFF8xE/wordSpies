@@ -12,7 +12,7 @@ RUN cargo test --all-targets --locked
 FROM source AS release-build
 RUN cargo build --release --locked
 
-FROM debian:bookworm-slim AS runtime
+FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
 
 WORKDIR /app
 COPY --from=release-build /app/target/release/wordspies /usr/local/bin/wordspies
@@ -20,4 +20,5 @@ COPY --from=release-build /app/wordlist ./wordlist
 
 ENV RUST_LOG=info
 EXPOSE 8080
+USER nonroot
 ENTRYPOINT ["wordspies"]
