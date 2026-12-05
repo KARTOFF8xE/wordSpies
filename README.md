@@ -148,6 +148,11 @@ Mehrere Änderungen werden dabei zu einem Release zusammengefasst. Nach dem Merg
 des Release-PRs aktualisiert der Bot die Version in `backend/Cargo.toml` und
 `backend/Cargo.lock` und erstellt ein GitHub Release mit `v`-Tag.
 
+Für jedes veröffentlichte Release baut die Pipeline ein Linux-x86_64-Binary und
+hängt ein `.tar.gz`-Archiv sowie dessen SHA-256-Prüfsumme an. Das Archiv enthält
+eine leere `wordlist/`; vor dem Start müssen dort eigene Wortlisten abgelegt
+werden.
+
 Für korrekte automatische Versionssprünge müssen PR-Titel dem Conventional-
 Commits-Format folgen (bei Squash-Merges wird der Titel zum Commit):
 
