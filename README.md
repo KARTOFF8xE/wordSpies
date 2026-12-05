@@ -190,5 +190,7 @@ Das Dockerfile baut das Rust-Backend:
 
 ```sh
 docker build -t wordspies-backend .
-docker run --rm -p 8080:8080 wordspies-backend
+docker run --rm -p 8080:8080 \
+  -v "$PWD/wordlist:/app/wordlist:ro" \
+  wordspies-backend
 ```
