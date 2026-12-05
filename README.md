@@ -141,11 +141,56 @@ npm run build
 GitHub Actions führt Rust-Formatierung, Clippy, Tests in Docker sowie
 Frontend-Lint und -Build bei Push und Pull Request aus.
 
+## Versionierung und Releases
+
+Nach Änderungen auf `main` erstellt release-please bei Bedarf einen Release-PR.
+Mehrere Änderungen werden dabei zu einem Release zusammengefasst. Nach dem Merge
+des Release-PRs aktualisiert der Bot die Version in `backend/Cargo.toml` und
+`backend/Cargo.lock` und erstellt ein GitHub Release mit `v`-Tag.
+
+Für jedes veröffentlichte Release baut die Pipeline ein Linux-x86_64-Binary und
+hängt ein `.tar.gz`-Archiv, ein AppImage und deren SHA-256-Prüfsummen an. Das
+AppImage enthält das Backend, legt aber keine Wortliste bei. Sie muss unter
+`$XDG_DATA_HOME/wordspies/wordlist/` abgelegt werden (standardmäßig
+`~/.local/share/wordspies/wordlist/`).
+
+Außerdem veröffentlicht die Pipeline ein Docker-Image in der GitHub Container
+Registry. Es erhält ausschließlich den jeweiligen Versionstag, zum Beispiel
+`ghcr.io/kartoff8xe/codenames:v0.2.0`; ein `latest`-Tag wird nicht veröffentlicht.
+Die Wortliste wird zur Laufzeit eingebunden, zum Beispiel:
+
+```sh
+VERSION=v0.2.0
+docker run --rm -p 8080:8080 \
+  -v "$PWD/wordlist:/app/wordlist:ro" \
+  "ghcr.io/kartoff8xe/codenames:${VERSION}"
+```
+
+Die Wortlistendateien werden nicht in die Release-Artefakte oder das Image
+kopiert.
+
+Für korrekte automatische Versionssprünge müssen PR-Titel dem Conventional-
+Commits-Format folgen (bei Squash-Merges wird der Titel zum Commit):
+
+- `feat: ...` — Minor
+- `fix: ...` — Patch
+- `chore: ...` — kein Release
+- `feat!: ...` — Major
+
+Da die aktuelle Version `0.1.0` ist, wird ein Major-Bump bei `feat!` zu
+`1.0.0`; ein normales `feat` erhöht weiterhin die Minor-Version.
+GitHub Actions muss in den Repository-Einstellungen PRs erstellen dürfen. Mit
+dem Standard-`GITHUB_TOKEN` werden CI-Workflows auf vom Bot erstellten Release-
+PRs nicht automatisch ausgelöst. Dafür kann optional ein Token als
+`RELEASE_PLEASE_TOKEN`-Repository-Secret hinterlegt werden.
+
 ## Backend-Docker-Image
 
 Das Dockerfile baut das Rust-Backend:
 
 ```sh
 docker build -t wordspies-backend .
-docker run --rm -p 8080:8080 wordspies-backend
+docker run --rm -p 8080:8080 \
+  -v "$PWD/wordlist:/app/wordlist:ro" \
+  wordspies-backend
 ```

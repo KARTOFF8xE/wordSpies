@@ -41,7 +41,7 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
                 let Ok(message) = serde_json::from_str::<Requests>(&text) else {
                     return;
                 };
-                log::debug!("ws received {:?}", message);
+                log::debug!("ws received {message:?}");
 
                 match message {
                     Requests::Ping => {

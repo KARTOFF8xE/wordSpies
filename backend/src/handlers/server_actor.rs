@@ -90,7 +90,7 @@ impl Handler<InitGameRequestInternal> for ServerActor {
         }
 
         let game_id = generate_game_id(&self.games)?;
-        log::info!("creating new game with id: {}", game_id);
+        log::info!("creating new game with id: {game_id}");
         self.games.push(Game {
             id: game_id,
             participants: Vec::new(),
@@ -118,7 +118,7 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
         let Some(game) = self.games.iter_mut().find(|game| game.id == msg.game_id) else {
             let err_msg: String =
                 format!("the requested game with id {} does not exist", msg.game_id);
-            log::error!("{}", err_msg);
+            log::error!("{err_msg}");
             msg.address.do_send(InitParticipantResponseInternal {
                 join: Err(IoError::new(ErrorKind::NotFound, err_msg.clone())),
                 part: msg.part,

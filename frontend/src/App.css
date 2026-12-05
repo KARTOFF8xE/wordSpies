@@ -7,6 +7,21 @@
   margin: 0 auto;
 }
 
+.app-version {
+  position: fixed;
+  right: 12px;
+  bottom: 10px;
+  z-index: 10;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(251 253 252 / 92%);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 .site-header {
   min-height: 88px;
   display: flex;

@@ -1,0 +1,128 @@
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    needs: validate
+    runs-on: self-hosted
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      packages: write
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: .release-please-config.json
+          include-component-in-tag: false
+
+      - name: Check out release tag
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs['backend--tag_name'] }}
+
+      - name: Set up Rust
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Build Linux release binary
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        run: cargo build --release --locked --target x86_64-unknown-linux-gnu
+        working-directory: backend
+
+      - name: Package binary
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs['backend--tag_name'] }}
+        run: |
+          mkdir -p dist/wordlist
+          cp backend/target/x86_64-unknown-linux-gnu/release/wordspies dist/wordspies
+          cp README.md dist/README.md
+          asset="wordspies-${RELEASE_TAG}-x86_64-unknown-linux-gnu.tar.gz"
+          tar -czf "dist/${asset}" -C dist wordspies README.md wordlist
+          (cd dist && sha256sum "${asset}" > "${asset}.sha256")
+
+      - name: Build AppImage
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs['backend--tag_name'] }}
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+            --output linuxdeploy.AppImage
+          echo '36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1  linuxdeploy.AppImage' \
+            | sha256sum --check --strict
+          chmod +x linuxdeploy.AppImage
+
+          ./linuxdeploy.AppImage --appimage-extract-and-run \
+            --appdir AppDir \
+            --executable backend/target/x86_64-unknown-linux-gnu/release/wordspies \
+            --desktop-file packaging/appimage/wordspies.desktop \
+            --icon-file packaging/appimage/wordspies.svg
+          rm AppDir/AppRun
+          cp packaging/appimage/AppRun AppDir/AppRun
+          cp packaging/appimage/wordspies.xpm AppDir/wordspies.xpm
+          chmod +x AppDir/AppRun
+
+          appimage="wordspies-${RELEASE_TAG}-x86_64.AppImage"
+          ARCH=x86_64 LDAI_OUTPUT="${GITHUB_WORKSPACE}/dist/${appimage}" LDAI_NO_APPSTREAM=1 \
+            ./linuxdeploy.AppImage --appimage-extract-and-run \
+            --appdir AppDir --output appimage
+          (cd dist && sha256sum "${appimage}" > "${appimage}.sha256")
+
+      - name: Upload release assets
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs['backend--tag_name'] }}
+          files: |
+            dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64-unknown-linux-gnu.tar.gz
+            dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64-unknown-linux-gnu.tar.gz.sha256
+            dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64.AppImage
+            dist/wordspies-${{ steps.release.outputs['backend--tag_name'] }}-x86_64.AppImage.sha256
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set GHCR image name
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Docker image
+        if: steps.release.outputs['backend--release_created'] == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:${{ steps.release.outputs['backend--tag_name'] }}

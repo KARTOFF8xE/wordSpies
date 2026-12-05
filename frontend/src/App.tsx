@@ -504,6 +504,7 @@ function App() {
           <span>WORDSPIES <span className="footer-dot">•</span> GUTE WÖRTER, GUTE LEUTE</span>
           <span>Made for curious minds.</span>
         </footer>
+        <VersionBadge />
       </main>
     )
   }
@@ -772,7 +773,16 @@ function App() {
           <RotateCw size={13} /> Aktualisieren
         </button>
       </footer>
+      <VersionBadge />
     </main>
+  )
+}
+
+function VersionBadge() {
+  return (
+    <span className="app-version" aria-label={`Version ${__APP_VERSION__}`}>
+      v{__APP_VERSION__}
+    </span>
   )
 }
 

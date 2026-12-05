@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=WordSpies Backend
+Exec=wordspies
+Icon=wordspies
+Type=Application
+Terminal=false
+Categories=Game;
