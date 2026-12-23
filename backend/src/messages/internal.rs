@@ -25,7 +25,7 @@ pub struct InitParticipantRequestInternal {
     pub address: Addr<MyWs>,
     pub game_id: usize,
     pub part: Participant,
-    pub team_id: TeamId,
+    pub team_id: Option<TeamId>,
 }
 
 #[derive(Message, Debug)]
@@ -33,7 +33,7 @@ pub struct InitParticipantRequestInternal {
 pub struct InitParticipantResponseInternal {
     pub join: Result<ParticipantJoinView, std::io::Error>,
     pub part: Participant,
-    pub team_id: TeamId,
+    pub team_id: Option<TeamId>,
 }
 
 #[derive(Debug)]

@@ -78,9 +78,14 @@ npm run preview
 
 1. Neues Spiel mit Teamzahl, Brettgröße, Kartenanzahl und optionalem
    Hardcore-Modus erstellen. Die erstellende Verbindung tritt automatisch als
-   Spielleitung von Team Blau bei.
+   teamübergreifende Spielleitung bei.
 2. Spielnummer mit Mitspielenden teilen. Diese treten mit Spielnummer, Team
-   und Rolle bei.
+   und Rolle bei. Statt eines Teams kann `-` (teamübergreifend, `team_id: null`)
+   gewählt werden: damit genügen bei beliebiger Teamzahl zwei Geräte — eines
+   für die Spielleitung und eines für die Spieler:innen, die abwechselnd für
+   das jeweils aktive Team handeln. Teamgebundene und teamübergreifende
+   Teilnehmende können sich beliebig mischen; pro Spiel ist höchstens eine
+   teamübergreifende Spielleitung online.
 3. Die Spielleitung gibt für das aktive Team einen Hinweis und eine Zahl ein.
    Spielende tippen auf Karten oder überspringen den restlichen Zug.
 4. Die Oberfläche fragt den Spielstand regelmäßig ab; Änderungen werden noch
@@ -107,8 +112,15 @@ Beitreten:
 {"type":"InitParticipantRequest","payload":{"part":"Player","game_id":123456789,"team_id":1}}
 ```
 
+Teamübergreifend beitreten (oder `team_id` ganz weglassen):
+
+```json
+{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":123456789,"team_id":null}}
+```
+
 Die Team-IDs folgen der Reihenfolge Team Blau (`0`), Team Rot (`1`), Team Grün
-(`2`) und Team Gelb (`3`).
+(`2`) und Team Gelb (`3`). `null` bedeutet „Alle Teams“: Hinweise gelten für
+das nächste Team, Rateversuche und Zugüberspringen für das aktive Team.
 
 Hinweis, Versuch und Zug überspringen:
 

@@ -38,6 +38,11 @@ interface FieldView {
   revealed: boolean
 }
 
+interface SharedOnlineCounts {
+  players: number
+  game_masters: number
+}
+
 interface GameView {
   game_id: number
   board: {
@@ -52,6 +57,7 @@ interface GameView {
     players: number
     game_masters: number
   }[]
+  shared_online_counts: SharedOnlineCounts
   turn_order: number[]
   next_team: number | null
   current_turn: {
@@ -71,7 +77,7 @@ type ServerMessage =
   | { type: 'InitGameResponse'; payload: { game_id: number } }
   | {
       type: 'InitParticipantResponse'
-      payload: { game_id: number; part: Participant; team_id: number; view: GameView }
+      payload: { game_id: number; part: Participant; team_id: number | null; view: GameView }
     }
   | { type: 'SubmitClueResponse'; payload: { view: GameView } }
   | { type: 'SubmitGuessResponse'; payload: { outcome: GuessOutcome; view: GameView } }
@@ -82,7 +88,7 @@ type ServerMessage =
 
 interface Session {
   gameId: number
-  teamId: number
+  teamId: number | null
   role: Participant
 }
 
@@ -126,7 +132,7 @@ function App() {
   const [lastOutcome, setLastOutcome] = useState<GuessOutcome | null>(null)
   const [gameId, setGameId] = useState('')
   const [role, setRole] = useState<Participant>('Player')
-  const [teamId, setTeamId] = useState(0)
+  const [teamId, setTeamId] = useState<number | null>(0)
   const [teamCount, setTeamCount] = useState(2)
   const [width, setWidth] = useState(5)
   const [height, setHeight] = useState(5)
@@ -182,15 +188,15 @@ function App() {
           case 'InitGameResponse':
             setGameId(String(message.payload.game_id))
             setRole('GameMaster')
-            setTeamId(0)
-            setNotice(`Spiel #${message.payload.game_id} ist bereit. Du bist die Spielleitung von Team Blau.`)
+            setTeamId(null)
+            setNotice(`Spiel #${message.payload.game_id} ist bereit. Du bist die teamübergreifende Spielleitung.`)
             pendingActionRef.current = 'join'
             sendMessage({
               type: 'InitParticipantRequest',
               payload: {
                 part: 'GameMaster',
                 game_id: message.payload.game_id,
-                team_id: 0,
+                team_id: null,
               },
             })
             break
@@ -478,7 +484,13 @@ function App() {
                 </label>
                 <label>
                   <span>Dein Team</span>
-                  <select value={teamId} onChange={(event) => setTeamId(Number(event.target.value))}>
+                  <select
+                    value={teamId === null ? '-' : String(teamId)}
+                    onChange={(event) =>
+                      setTeamId(event.target.value === '-' ? null : Number(event.target.value))
+                    }
+                  >
+                    <option value="-">- · Alle Teams (gemeinsames Gerät)</option>
                     {(['Blue', 'Red', 'Green', 'Yellow'] as const).map((color, id) => (
                       <option key={color} value={id}>{teamName(color)}</option>
                     ))}
@@ -513,9 +525,14 @@ function App() {
   const activeTeamId = view.current_turn?.team_id ?? view.next_team
   const activeTeam = view.teams.find((team) => team.id === activeTeamId)
   const isGameMaster = session.role === 'GameMaster'
-  const isMyTurn = !isGameMaster && view.current_turn?.team_id === session.teamId
+  const isMyTurn =
+    !isGameMaster &&
+    view.current_turn !== null &&
+    (session.teamId === null || view.current_turn.team_id === session.teamId)
   const canGiveClue =
-    isGameMaster && view.current_turn === null && view.next_team === session.teamId
+    isGameMaster &&
+    view.current_turn === null &&
+    (session.teamId === null || view.next_team === session.teamId)
   const finished =
     view.phase !== 'Lobby' && 'Finished' in view.phase ? view.phase.Finished : null
   const isFinished = finished !== null
@@ -566,7 +583,7 @@ function App() {
             {isGameMaster ? (
               <span className="role-badge role-badge--master"><Crown size={13} /> SPIELLEITUNG</span>
             ) : (
-              <span className="role-badge role-badge--player"><Users size={13} /> {myTeam ? teamName(myTeam.color).toUpperCase() : 'TEAM'}</span>
+              <span className="role-badge role-badge--player"><Users size={13} /> {myTeam ? teamName(myTeam.color).toUpperCase() : 'ALLE TEAMS'}</span>
             )}
           </div>
 
@@ -672,7 +689,9 @@ function App() {
                 ) : (
                   <p className="turn-hint">
                     {isGameMaster && canGiveClue
-                      ? 'Dein Team ist dran. Gib einen cleveren Hinweis!'
+                      ? session.teamId === null
+                        ? `${activeTeam ? teamName(activeTeam.color) : 'Das nächste Team'} ist dran. Gib einen cleveren Hinweis!`
+                        : 'Dein Team ist dran. Gib einen cleveren Hinweis!'
                       : `${activeTeam ? teamName(activeTeam.color) : 'Das nächste Team'} wartet auf einen Hinweis.`}
                   </p>
                 )}
@@ -693,7 +712,12 @@ function App() {
                 return (
                   <div className={`team-row ${team.id === activeTeamId && !isFinished ? 'team-row--active' : ''}`} key={team.id}>
                     <span className="team-swatch" style={{ backgroundColor: teamColors[team.color] }} />
-                    <span className="team-name">{teamName(team.color)}<small>{team.id === session.teamId ? 'Dein Team' : 'Gegnerteam'}</small></span>
+                    <span className="team-name">
+                      {teamName(team.color)}
+                      {session.teamId !== null && (
+                        <small>{team.id === session.teamId ? 'Dein Team' : 'Gegnerteam'}</small>
+                      )}
+                    </span>
                     {team.id === activeTeamId && !isFinished && <span className="playing-label">AM ZUG</span>}
                     <strong className="team-score" title="Bereits erratene Wörter">{team.score}</strong>
                     <span
@@ -706,6 +730,20 @@ function App() {
                   </div>
                 )
               })}
+              <div className="team-row team-row--shared">
+                <span className="team-swatch team-swatch--shared" />
+                <span className="team-name">
+                  Alle Teams
+                  <small>Gemeinsames Gerät</small>
+                </span>
+                <span
+                  className="online-count"
+                  aria-label={`${view.shared_online_counts.game_masters} teamübergreifende Spielleitung und ${view.shared_online_counts.players} teamübergreifende Spieler online`}
+                  title={`${view.shared_online_counts.game_masters} Spielleitung | ${view.shared_online_counts.players} Spieler`}
+                >
+                  {view.shared_online_counts.game_masters}|{view.shared_online_counts.players}
+                </span>
+              </div>
             </div>
           </section>
 
@@ -768,7 +806,7 @@ function App() {
         </aside>
       </section>
       <footer className="page-footer game-footer">
-        <span>SPIEL #{view.game_id} <span className="footer-dot">•</span> {myTeam ? teamName(myTeam.color).toUpperCase() : 'TEAM'} {isGameMaster ? '· SPIELLEITUNG' : '· SPIELER:IN'}</span>
+        <span>SPIEL #{view.game_id} <span className="footer-dot">•</span> {myTeam ? teamName(myTeam.color).toUpperCase() : 'ALLE TEAMS'} {isGameMaster ? '· SPIELLEITUNG' : '· SPIELER:IN'}</span>
         <button type="button" className="refresh-button" onClick={() => sendMessage({ type: 'GetGameViewRequest', payload: { game_id: session.gameId } })}>
           <RotateCw size={13} /> Aktualisieren
         </button>

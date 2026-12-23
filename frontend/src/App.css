@@ -1041,6 +1041,17 @@
   border-radius: 3px;
 }
 
+.team-swatch--shared {
+  border: 1.5px dashed #9a9c94;
+  background: transparent;
+}
+
+.team-row--shared {
+  margin-top: 4px;
+  border-top: 1px dashed #e1e3dc;
+  border-radius: 0 0 6px 6px;
+}
+
 .active-team-row > div {
   flex: 1;
 }

@@ -92,10 +92,13 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
                             );
                             return;
                         }
+                        let team_label = team_id
+                            .map(|team_id| team_id.0.to_string())
+                            .unwrap_or_else(|| "shared".into());
                         log::info!(
                             "new {:?} from team {} requests participation in game with id {}",
                             part,
-                            team_id.0,
+                            team_label,
                             game_id
                         );
                         self.participant_join_pending = true;

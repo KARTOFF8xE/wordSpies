@@ -45,7 +45,7 @@ fn game_with_active_turn(assignments: Vec<FieldAssignment>) -> (Game, Participan
         state,
     };
     let player_id = game
-        .add_participant(Participant::Player, TeamId(0))
+        .add_participant(Participant::Player, Some(TeamId(0)))
         .unwrap();
     (game, player_id)
 }
@@ -196,11 +196,11 @@ fn participants_are_assigned_to_existing_teams_and_track_online_state() {
     };
 
     let blue_player = game
-        .add_participant(Participant::Player, TeamId(0))
+        .add_participant(Participant::Player, Some(TeamId(0)))
         .unwrap();
-    game.add_participant(Participant::GameMaster, TeamId(0))
+    game.add_participant(Participant::GameMaster, Some(TeamId(0)))
         .unwrap();
-    game.add_participant(Participant::Player, TeamId(1))
+    game.add_participant(Participant::Player, Some(TeamId(1)))
         .unwrap();
 
     assert_eq!(
@@ -217,7 +217,7 @@ fn participants_are_assigned_to_existing_teams_and_track_online_state() {
         0
     );
     assert_eq!(
-        game.add_participant(Participant::Player, TeamId(2)),
+        game.add_participant(Participant::Player, Some(TeamId(2))),
         Err(GameJoinError::UnknownTeam(TeamId(2)))
     );
 }
@@ -230,14 +230,14 @@ fn game_views_report_online_players_and_game_masters_per_team() {
         state: GameState::with_setup(2, 5, 5, 8, false).unwrap(),
     };
 
-    game.add_participant(Participant::Player, TeamId(0))
+    game.add_participant(Participant::Player, Some(TeamId(0)))
         .unwrap();
     let offline_player = game
-        .add_participant(Participant::Player, TeamId(0))
+        .add_participant(Participant::Player, Some(TeamId(0)))
         .unwrap();
-    game.add_participant(Participant::GameMaster, TeamId(0))
+    game.add_participant(Participant::GameMaster, Some(TeamId(0)))
         .unwrap();
-    game.add_participant(Participant::Player, TeamId(1))
+    game.add_participant(Participant::Player, Some(TeamId(1)))
         .unwrap();
     game.mark_participant_offline(offline_player);
 
@@ -257,6 +257,13 @@ fn game_views_report_online_players_and_game_masters_per_team() {
                 game_masters: 0,
             },
         ]
+    );
+    assert_eq!(
+        view.shared_online_counts,
+        SharedOnlineCounts {
+            players: 0,
+            game_masters: 0,
+        }
     );
 }
 
@@ -310,7 +317,7 @@ fn only_the_online_team_leader_of_the_next_team_can_submit_a_clue() {
         state: GameState::with_setup(2, 5, 5, 8, false).unwrap(),
     };
     let player_id = game
-        .add_participant(Participant::Player, TeamId(0))
+        .add_participant(Participant::Player, Some(TeamId(0)))
         .unwrap();
     assert_eq!(
         game.submit_clue(player_id, "Wald".into(), 2),
@@ -318,7 +325,7 @@ fn only_the_online_team_leader_of_the_next_team_can_submit_a_clue() {
     );
 
     let leader_id = game
-        .add_participant(Participant::GameMaster, TeamId(0))
+        .add_participant(Participant::GameMaster, Some(TeamId(0)))
         .unwrap();
     game.submit_clue(leader_id, "Wald".into(), 2).unwrap();
     assert_eq!(
@@ -453,10 +460,10 @@ fn only_a_player_from_the_active_team_can_skip() {
         FieldAssignment::Neutral,
     ]);
     let other_team_player = game
-        .add_participant(Participant::Player, TeamId(1))
+        .add_participant(Participant::Player, Some(TeamId(1)))
         .unwrap();
     let game_master = game
-        .add_participant(Participant::GameMaster, TeamId(0))
+        .add_participant(Participant::GameMaster, Some(TeamId(0)))
         .unwrap();
 
     assert_eq!(
@@ -601,13 +608,34 @@ fn participant_join_request_includes_team_id() {
     let request = crate::messages::external::Requests::InitParticipantRequest {
         part: Participant::Player,
         game_id: 7,
-        team_id: TeamId(1),
+        team_id: Some(TeamId(1)),
     };
 
     assert_eq!(
         serde_json::to_string(&request).unwrap(),
         r#"{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":7,"team_id":1}}"#
     );
+
+    let shared_request = crate::messages::external::Requests::InitParticipantRequest {
+        part: Participant::Player,
+        game_id: 7,
+        team_id: None,
+    };
+
+    assert_eq!(
+        serde_json::to_string(&shared_request).unwrap(),
+        r#"{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":7,"team_id":null}}"#
+    );
+    match serde_json::from_str::<crate::messages::external::Requests>(
+        r#"{"type":"InitParticipantRequest","payload":{"part":"Player","game_id":7}}"#,
+    )
+    .unwrap()
+    {
+        crate::messages::external::Requests::InitParticipantRequest { team_id, .. } => {
+            assert_eq!(team_id, None);
+        }
+        other => panic!("unexpected request: {other:?}"),
+    }
 }
 
 #[test]
@@ -630,5 +658,74 @@ fn skip_turn_request_includes_game_id() {
     assert_eq!(
         serde_json::to_string(&request).unwrap(),
         r#"{"type":"SkipTurnRequest","payload":{"game_id":7}}"#
+    );
+}
+
+#[test]
+fn shared_participants_act_for_the_current_team() {
+    let (mut game, _) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Team(TeamId(1)),
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Neutral,
+    ]);
+    let shared_master = game.add_participant(Participant::GameMaster, None).unwrap();
+    let shared_player = game.add_participant(Participant::Player, None).unwrap();
+
+    assert_eq!(
+        game.submit_clue(shared_master, "Wald".into(), 2),
+        Err(TurnError::ClueAlreadySubmitted)
+    );
+    assert_eq!(
+        game.submit_guess(shared_player, 0),
+        Ok(GuessOutcome::Correct)
+    );
+    assert_eq!(
+        game.submit_guess(shared_player, 1),
+        Ok(GuessOutcome::Incorrect)
+    );
+    assert_eq!(game.state.next_team(), Some(TeamId(1)));
+
+    game.state.current_turn = Some(TurnState {
+        team_id: TeamId(1),
+        clue: "Mond".into(),
+        word_count: 1,
+        guesses_remaining: 2,
+    });
+    game.state.phase = GamePhase::InProgress {
+        active_team: TeamId(1),
+    };
+    assert_eq!(game.skip_turn(shared_player), Ok(()));
+    assert_eq!(game.state.next_team(), Some(TeamId(2)));
+    game.submit_clue(shared_master, "Stern".into(), 1).unwrap();
+    assert_eq!(game.state.current_turn.as_ref().unwrap().team_id, TeamId(2));
+}
+
+#[test]
+fn shared_game_master_coexists_with_team_specific_participants() {
+    let mut game = Game {
+        id: 7,
+        participants: Vec::new(),
+        state: GameState::with_setup(2, 5, 5, 8, false).unwrap(),
+    };
+
+    game.add_participant(Participant::GameMaster, Some(TeamId(0)))
+        .unwrap();
+    game.add_participant(Participant::GameMaster, None).unwrap();
+    game.add_participant(Participant::Player, None).unwrap();
+    assert_eq!(
+        game.add_participant(Participant::GameMaster, None),
+        Err(GameJoinError::SharedTeamLeaderAlreadyOnline)
+    );
+
+    let view = game.view_for(&Participant::Player);
+    assert_eq!(view.online_counts[0].game_masters, 1);
+    assert_eq!(view.online_counts[1].game_masters, 0);
+    assert_eq!(
+        view.shared_online_counts,
+        SharedOnlineCounts {
+            players: 1,
+            game_masters: 1,
+        }
     );
 }
