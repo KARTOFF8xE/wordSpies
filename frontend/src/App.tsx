@@ -132,7 +132,7 @@ function App() {
   const [lastOutcome, setLastOutcome] = useState<GuessOutcome | null>(null)
   const [gameId, setGameId] = useState('')
   const [role, setRole] = useState<Participant>('Player')
-  const [teamId, setTeamId] = useState<number | null>(0)
+  const [teamId, setTeamId] = useState<number | null>(null)
   const [teamCount, setTeamCount] = useState(2)
   const [width, setWidth] = useState(5)
   const [height, setHeight] = useState(5)
@@ -490,7 +490,7 @@ function App() {
                       setTeamId(event.target.value === '-' ? null : Number(event.target.value))
                     }
                   >
-                    <option value="-">- · Alle Teams (gemeinsames Gerät)</option>
+                    <option value="-">- Alle Teams (gemeinsames Gerät)</option>
                     {(['Blue', 'Red', 'Green', 'Yellow'] as const).map((color, id) => (
                       <option key={color} value={id}>{teamName(color)}</option>
                     ))}
@@ -504,7 +504,7 @@ function App() {
                   <option value="GameMaster">Spielleitung</option>
                 </select>
               </label>
-              <button className="secondary-button" type="submit" disabled={busy || connection !== 'connected'}>
+              <button className="primary-button" type="submit" disabled={busy || connection !== 'connected'}>
                 Beitreten <ArrowRight size={17} />
               </button>
               {error && errorLocation === 'join' && <div className="error-banner" role="alert">{error}</div>}
@@ -733,8 +733,8 @@ function App() {
               <div className="team-row team-row--shared">
                 <span className="team-swatch team-swatch--shared" />
                 <span className="team-name">
-                  Alle Teams
-                  <small>Gemeinsames Gerät</small>
+                  Gemeinsames Gerät
+                  <small>Alle Teams</small>
                 </span>
                 <span
                   className="online-count"
