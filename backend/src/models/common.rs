@@ -87,6 +87,7 @@ impl std::error::Error for GameSetupError {}
 pub enum GameJoinError {
     UnknownTeam(TeamId),
     TeamLeaderAlreadyOnline(TeamId),
+    SharedTeamLeaderAlreadyOnline,
 }
 
 impl std::fmt::Display for GameJoinError {
@@ -98,6 +99,12 @@ impl std::fmt::Display for GameJoinError {
                     f,
                     "Für {} ist bereits eine Spielleitung online",
                     team_name(*team_id)
+                )
+            }
+            Self::SharedTeamLeaderAlreadyOnline => {
+                write!(
+                    f,
+                    "Es ist bereits eine teamübergreifende Spielleitung online"
                 )
             }
         }
@@ -537,7 +544,7 @@ pub struct Game {
 pub struct GameParticipant {
     pub id: ParticipantId,
     pub role: Participant,
-    pub team_id: TeamId,
+    pub team_id: Option<TeamId>,
     pub online: bool,
 }
 
@@ -547,6 +554,7 @@ pub struct GameView {
     pub board: BoardConfig,
     pub teams: Vec<Team>,
     pub online_counts: Vec<TeamOnlineCounts>,
+    pub shared_online_counts: SharedOnlineCounts,
     pub turn_order: Vec<TeamId>,
     pub next_team: Option<TeamId>,
     pub current_turn: Option<TurnState>,
@@ -557,6 +565,12 @@ pub struct GameView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TeamOnlineCounts {
     pub team_id: TeamId,
+    pub players: usize,
+    pub game_masters: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SharedOnlineCounts {
     pub players: usize,
     pub game_masters: usize,
 }
@@ -574,19 +588,29 @@ impl Game {
     pub fn add_participant(
         &mut self,
         role: Participant,
-        team_id: TeamId,
+        team_id: Option<TeamId>,
     ) -> Result<ParticipantId, GameJoinError> {
-        if !self.state.teams.iter().any(|team| team.id == team_id) {
-            return Err(GameJoinError::UnknownTeam(team_id));
-        }
-        if role == Participant::GameMaster
+        if let Some(team_id) = team_id {
+            if !self.state.teams.iter().any(|team| team.id == team_id) {
+                return Err(GameJoinError::UnknownTeam(team_id));
+            }
+            if role == Participant::GameMaster
+                && self.participants.iter().any(|participant| {
+                    participant.online
+                        && participant.team_id == Some(team_id)
+                        && participant.role == Participant::GameMaster
+                })
+            {
+                return Err(GameJoinError::TeamLeaderAlreadyOnline(team_id));
+            }
+        } else if role == Participant::GameMaster
             && self.participants.iter().any(|participant| {
                 participant.online
-                    && participant.team_id == team_id
+                    && participant.team_id.is_none()
                     && participant.role == Participant::GameMaster
             })
         {
-            return Err(GameJoinError::TeamLeaderAlreadyOnline(team_id));
+            return Err(GameJoinError::SharedTeamLeaderAlreadyOnline);
         }
 
         let id = ParticipantId(self.participants.len());
@@ -613,7 +637,10 @@ impl Game {
         if participant.role != Participant::GameMaster {
             return Err(TurnError::TeamLeaderRequired);
         }
-        let team_id = participant.team_id;
+        let team_id = participant
+            .team_id
+            .or_else(|| self.state.next_team())
+            .ok_or(TurnError::GameFinished)?;
 
         self.state.submit_clue(team_id, clue, word_count)
     }
@@ -631,7 +658,10 @@ impl Game {
         if participant.role != Participant::Player {
             return Err(TurnError::PlayerRequired);
         }
-        let team_id = participant.team_id;
+        let team_id = participant
+            .team_id
+            .or_else(|| self.state.current_turn.as_ref().map(|turn| turn.team_id))
+            .ok_or(TurnError::NoActiveTurn)?;
 
         self.state.guess(team_id, field_index)
     }
@@ -645,8 +675,12 @@ impl Game {
         if participant.role != Participant::Player {
             return Err(TurnError::PlayerRequired);
         }
+        let team_id = participant
+            .team_id
+            .or_else(|| self.state.current_turn.as_ref().map(|turn| turn.team_id))
+            .ok_or(TurnError::NoActiveTurn)?;
 
-        self.state.skip_turn(participant.team_id)
+        self.state.skip_turn(team_id)
     }
 
     pub fn view_for_participant(
@@ -679,7 +713,18 @@ impl Game {
         self.participants
             .iter()
             .filter(|participant| {
-                participant.online && participant.team_id == team_id && &participant.role == role
+                participant.online
+                    && participant.team_id == Some(team_id)
+                    && &participant.role == role
+            })
+            .count()
+    }
+
+    pub fn shared_online_participant_count(&self, role: &Participant) -> usize {
+        self.participants
+            .iter()
+            .filter(|participant| {
+                participant.online && participant.team_id.is_none() && &participant.role == role
             })
             .count()
     }
@@ -701,6 +746,10 @@ impl Game {
                     game_masters: self.online_participant_count(team.id, &Participant::GameMaster),
                 })
                 .collect(),
+            shared_online_counts: SharedOnlineCounts {
+                players: self.shared_online_participant_count(&Participant::Player),
+                game_masters: self.shared_online_participant_count(&Participant::GameMaster),
+            },
             turn_order: self.state.turn_order.clone(),
             next_team: self.state.next_team(),
             current_turn: self.state.current_turn.clone(),

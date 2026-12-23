@@ -18,7 +18,8 @@ pub enum Requests {
     InitParticipantRequest {
         part: Participant,
         game_id: usize,
-        team_id: TeamId,
+        #[serde(default)]
+        team_id: Option<TeamId>,
     },
     SubmitClueRequest {
         game_id: usize,
@@ -49,7 +50,7 @@ pub enum Responses {
     InitParticipantResponse {
         game_id: usize,
         part: Participant,
-        team_id: TeamId,
+        team_id: Option<TeamId>,
         view: GameView,
     },
     SubmitClueResponse {

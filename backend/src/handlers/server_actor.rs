@@ -139,10 +139,16 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
                 return Ok(true);
             }
         };
-        let online_count = game.online_participant_count(msg.team_id, &msg.part);
+        let online_count = match msg.team_id {
+            Some(team_id) => game.online_participant_count(team_id, &msg.part),
+            None => game.shared_online_participant_count(&msg.part),
+        };
+        let team_label = msg
+            .team_id
+            .map(|team_id| format!("team {}", team_id.0))
+            .unwrap_or_else(|| "shared".into());
         log::info!(
-            "team {} now has {online_count} online {:?} participant(s)",
-            msg.team_id.0,
+            "{team_label} now has {online_count} online {:?} participant(s)",
             msg.part
         );
         msg.address.do_send(InitParticipantResponseInternal {

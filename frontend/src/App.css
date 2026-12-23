@@ -570,7 +570,7 @@
   margin-top: 10px;
 }
 
-.join-form .secondary-button {
+.join-form .primary-button {
   width: 100%;
   margin-top: 12px;
 }
@@ -820,12 +820,12 @@
   display: grid;
   gap: 8px;
   padding: 13px;
-  border: 1px solid #d1dfdd;
+  border: 2px solid #d1dfdd;
   border-radius: 9px;
   background:
     radial-gradient(#c0d4d1 0.7px, transparent 0.7px) 0 0 / 11px 11px,
     #edf4f3;
-  transition: opacity 120ms ease;
+  transition: opacity 120ms ease, border-color 200ms ease;
 }
 
 .board-grid--busy {
@@ -956,36 +956,6 @@
   font-size: 12px;
 }
 
-.board-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 15px;
-  padding: 13px 2px 0;
-}
-
-.board-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #777a72;
-  font-size: 9px;
-}
-
-.board-legend i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #4b78d1;
-}
-
-.board-legend .legend-neutral {
-  background: #aaa99f;
-}
-
-.board-legend .legend-assassin {
-  background: #333a34;
-}
-
 .game-sidebar {
   display: flex;
   flex-direction: column;
@@ -1039,6 +1009,17 @@
   height: 10px;
   flex: 0 0 auto;
   border-radius: 3px;
+}
+
+.team-swatch--shared {
+  border: 1.5px dashed #9a9c94;
+  background: transparent;
+}
+
+.team-row--shared {
+  margin-top: 4px;
+  border-top: 1px dashed #e1e3dc;
+  border-radius: 0 0 6px 6px;
 }
 
 .active-team-row > div {
@@ -1568,14 +1549,6 @@
   .card-symbol svg {
     width: 10px;
     height: 10px;
-  }
-
-  .board-legend {
-    gap: 8px 10px;
-  }
-
-  .board-legend span {
-    font-size: 8px;
   }
 
   .game-sidebar {
