@@ -543,6 +543,11 @@ function App() {
   const winners = finished?.winners
     .map((winnerId) => view.teams.find((team) => team.id === winnerId))
     .filter((team): team is Team => team !== undefined)
+  const boardBorder = activeTeam
+    ? teamColors[activeTeam.color]
+    : winners && winners.length > 0
+      ? teamColors[winners[0].color]
+      : '#d1dfdd'
 
   return (
     <main className="app-shell game-shell">
@@ -589,7 +594,10 @@ function App() {
 
           <div
             className={`board-grid ${busy ? 'board-grid--busy' : ''}`}
-            style={{ gridTemplateColumns: `repeat(${view.board.width}, minmax(0, 1fr))` }}
+            style={{
+              gridTemplateColumns: `repeat(${view.board.width}, minmax(0, 1fr))`,
+              borderColor: boardBorder,
+            }}
           >
             {view.fields.map((field) => {
               const assignedTeamId =

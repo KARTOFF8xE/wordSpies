@@ -820,12 +820,12 @@
   display: grid;
   gap: 8px;
   padding: 13px;
-  border: 1px solid #d1dfdd;
+  border: 2px solid #d1dfdd;
   border-radius: 9px;
   background:
     radial-gradient(#c0d4d1 0.7px, transparent 0.7px) 0 0 / 11px 11px,
     #edf4f3;
-  transition: opacity 120ms ease;
+  transition: opacity 120ms ease, border-color 200ms ease;
 }
 
 .board-grid--busy {
