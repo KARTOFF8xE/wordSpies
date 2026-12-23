@@ -637,14 +637,6 @@ function App() {
               )
             })}
           </div>
-
-          <div className="board-legend">
-            {view.teams.map((team) => (
-              <span key={team.id}><i style={{ backgroundColor: teamColors[team.color] }} />{teamName(team.color)}</span>
-            ))}
-            <span><i className="legend-neutral" />Neutral</span>
-            <span><i className="legend-assassin" />Assassine</span>
-          </div>
         </div>
 
         <aside className="game-sidebar">
