@@ -234,3 +234,55 @@ it('updates the board immediately on a GameViewPush', async () => {
   expect(container.querySelector('.team-score')?.textContent).toBe('0')
   expect(container.querySelectorAll('.team-score')[1].textContent).toBe('1')
 })
+
+it('uses a distinct shape for each team so roles are recognizable without color', async () => {
+  const { container } = render(<App />)
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  sockets[0].emit('open')
+
+  sockets[0].emitMessage({
+    type: 'InitParticipantResponse',
+    payload: {
+      game_id: 123456789,
+      part: 'GameMaster',
+      team_id: null,
+      view: {
+        game_id: 123456789,
+        board: { width: 2, height: 3, cards_per_team: 1, hardcore: false },
+        teams: [
+          { id: 0, color: 'Blue', score: 0 },
+          { id: 1, color: 'Red', score: 0 },
+          { id: 2, color: 'Green', score: 0 },
+          { id: 3, color: 'Yellow', score: 0 },
+        ],
+        online_counts: [],
+        shared_online_counts: { players: 1, game_masters: 1 },
+        turn_order: [0, 1, 2, 3],
+        next_team: 0,
+        current_turn: null,
+        fields: [
+          { index: 0, word: 'Stern', assignment: { Team: 0 }, revealed: false, guessed: false },
+          { index: 1, word: 'Mond', assignment: { Team: 1 }, revealed: false, guessed: false },
+          { index: 2, word: 'Nacht', assignment: { Team: 2 }, revealed: false, guessed: false },
+          { index: 3, word: 'Sonne', assignment: { Team: 3 }, revealed: false, guessed: false },
+          { index: 4, word: 'Wald', assignment: 'Neutral', revealed: false, guessed: false },
+          { index: 5, word: 'Dolch', assignment: 'Assassin', revealed: false, guessed: false },
+        ],
+        phase: { InProgress: { active_team: 0 } },
+      },
+    },
+  })
+
+  await waitFor(() => expect(container.querySelectorAll('.board-card')).toHaveLength(6))
+  const symbols = Array.from(container.querySelectorAll('.board-card .card-symbol'))
+  expect(symbols.map((symbol) => symbol.querySelector('svg')?.getAttribute('class'))).toEqual([
+    'lucide lucide-diamond',
+    'lucide lucide-triangle',
+    'lucide lucide-circle',
+    'lucide lucide-square',
+    undefined,
+    'lucide lucide-flag',
+  ])
+  expect(symbols[4].textContent).toBe('—')
+  expect(container.querySelector('.card-symbol')?.textContent).not.toContain('✦')
+})

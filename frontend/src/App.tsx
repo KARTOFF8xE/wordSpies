@@ -3,14 +3,18 @@ import {
   ArrowDownRight,
   ArrowRight,
   Check,
+  Circle,
   Clipboard,
   Crown,
+  Diamond,
   Eye,
   Flag,
   Lightbulb,
   RotateCw,
   Shield,
   Sparkles,
+  Square,
+  Triangle,
   Users,
   Wifi,
   WifiOff,
@@ -116,6 +120,13 @@ const teamNames: Record<Team['color'], string> = {
   Red: 'Rot',
   Green: 'Grün',
   Yellow: 'Gelb',
+}
+
+const teamSymbols: Record<Team['color'], typeof Diamond> = {
+  Blue: Diamond,
+  Red: Triangle,
+  Green: Circle,
+  Yellow: Square,
 }
 
 function teamName(color: Team['color']) {
@@ -671,6 +682,7 @@ function App() {
                   : team
                     ? team.color.toLowerCase()
                     : 'hidden'
+              const TeamSymbol = team ? teamSymbols[team.color] : null
               const canClick = isMyTurn && !field.revealed && !busy
               const endRevealed = isFinished && !field.guessed
               return (
@@ -685,7 +697,13 @@ function App() {
                 >
                   {revealRole && !endRevealed && (
                     <span className={`card-symbol card-symbol--${cardClass}`}>
-                      {cardClass === 'assassin' ? <Flag size={14} /> : cardClass === 'neutral' ? '—' : '✦'}
+                      {cardClass === 'assassin' ? (
+                        <Flag size={14} />
+                      ) : cardClass === 'neutral' ? (
+                        '—'
+                      ) : TeamSymbol ? (
+                        <TeamSymbol size={13} strokeWidth={2.6} />
+                      ) : null}
                     </span>
                   )}
                   <span>{field.word}</span>
