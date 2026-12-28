@@ -27,6 +27,7 @@ fn game_with_active_turn(assignments: Vec<FieldAssignment>) -> (Game, Participan
             word: format!("word-{index}"),
             assignment,
             revealed: false,
+            guessed: false,
         })
         .collect();
     state.current_turn = Some(TurnState {
@@ -383,14 +384,82 @@ fn clicking_a_revealed_card_is_ignored_without_changing_game_state() {
 #[test]
 fn a_neutral_or_opponent_card_ends_the_active_turn() {
     for assignment in [FieldAssignment::Neutral, FieldAssignment::Team(TeamId(1))] {
-        let (mut game, player_id) =
-            game_with_active_turn(vec![assignment, FieldAssignment::Team(TeamId(0))]);
+        let (mut game, player_id) = game_with_active_turn(vec![
+            assignment,
+            FieldAssignment::Team(TeamId(1)),
+            FieldAssignment::Team(TeamId(0)),
+        ]);
 
         assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Incorrect));
         assert!(game.state.fields[0].revealed);
         assert!(game.state.current_turn.is_none());
         assert_eq!(game.state.next_team(), Some(TeamId(1)));
     }
+}
+
+#[test]
+fn revealing_an_opponent_card_increments_that_teams_counter() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(1)),
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Team(TeamId(1)),
+    ]);
+
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Incorrect));
+    assert_eq!(game.state.teams()[0].score, 0);
+    assert_eq!(game.state.teams()[1].score, 1);
+    assert_eq!(game.state.teams()[2].score, 0);
+    assert!(game.state.current_turn.is_none());
+    assert_eq!(game.state.next_team(), Some(TeamId(1)));
+
+    assert_eq!(
+        game.submit_guess(player_id, 1),
+        Err(TurnError::NoActiveTurn)
+    );
+    assert_eq!(game.state.teams()[0].score, 0);
+}
+
+#[test]
+fn revealing_the_last_card_of_an_opponent_makes_that_team_win() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Team(TeamId(1)),
+    ]);
+
+    assert_eq!(game.submit_guess(player_id, 1), Ok(GuessOutcome::Incorrect));
+    assert_eq!(game.state.teams()[0].score, 0);
+    assert_eq!(game.state.teams()[1].score, 1);
+    assert_eq!(game.state.current_turn, None);
+    assert_eq!(game.state.next_team(), None);
+    assert_eq!(
+        game.state.phase,
+        GamePhase::Finished {
+            winners: vec![TeamId(1)],
+            losing_team: None,
+        }
+    );
+}
+
+#[test]
+fn finishing_reveals_all_cards_and_assignments_for_players() {
+    let (mut game, player_id) = game_with_active_turn(vec![
+        FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Neutral,
+        FieldAssignment::Assassin,
+    ]);
+
+    assert_eq!(game.submit_guess(player_id, 0), Ok(GuessOutcome::Correct));
+    assert!(game.state.fields.iter().all(|field| field.revealed));
+    let player_view = game.view_for(&Participant::Player);
+    assert!(
+        player_view
+            .fields
+            .iter()
+            .all(|field| field.revealed && field.assignment.is_some())
+    );
+    assert!(player_view.fields[0].guessed);
+    assert!(!player_view.fields[1].guessed);
+    assert!(!player_view.fields[2].guessed);
 }
 
 #[test]
@@ -667,6 +736,7 @@ fn shared_participants_act_for_the_current_team() {
         FieldAssignment::Team(TeamId(0)),
         FieldAssignment::Team(TeamId(1)),
         FieldAssignment::Team(TeamId(0)),
+        FieldAssignment::Team(TeamId(1)),
         FieldAssignment::Neutral,
     ]);
     let shared_master = game.add_participant(Participant::GameMaster, None).unwrap();
