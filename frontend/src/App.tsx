@@ -129,6 +129,13 @@ const teamSymbols: Record<Team['color'], typeof Diamond> = {
   Yellow: Square,
 }
 
+const teamSymbolColors: Record<Team['color'], string> = {
+  Blue: '#244a8f',
+  Red: '#963128',
+  Green: '#146550',
+  Yellow: '#846018',
+}
+
 function teamName(color: Team['color']) {
   return `Team ${teamNames[color]}`
 }
@@ -335,7 +342,7 @@ function App() {
           rot: (Math.random() - 0.5) * 720,
           delay: Math.random() * 260,
           size: 5 + Math.random() * 5,
-          color: teamColors[team.color],
+          color: teamSymbolColors[team.color],
         })
       }
     }
@@ -696,7 +703,10 @@ function App() {
                   aria-label={`${field.word}${field.revealed ? ', aufgedeckt' : ''}`}
                 >
                   {revealRole && !endRevealed && (
-                    <span className={`card-symbol card-symbol--${cardClass}`}>
+                    <span
+                      className={`card-symbol card-symbol--${cardClass}`}
+                      style={team ? { color: teamSymbolColors[team.color] } : undefined}
+                    >
                       {cardClass === 'assassin' ? (
                         <Flag size={14} />
                       ) : cardClass === 'neutral' ? (

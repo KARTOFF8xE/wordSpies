@@ -82,7 +82,7 @@ it('shoots confetti in the winner color from the winning cards when the game fin
   await waitFor(() => expect(container.querySelectorAll('.confetti-piece')).toHaveLength(14))
   const pieces = Array.from(container.querySelectorAll<HTMLElement>('.confetti-piece'))
   for (const piece of pieces) {
-    expect(piece.style.backgroundColor).toBe('rgb(53, 105, 212)')
+    expect(piece.style.backgroundColor).toBe('rgb(36, 74, 143)')
     const startY = Number.parseFloat(piece.style.top)
     const fallDistance = Number.parseFloat(piece.style.getPropertyValue('--dy-end'))
     expect(startY + fallDistance).toBeGreaterThan(window.innerHeight)
@@ -274,7 +274,7 @@ it('uses a distinct shape for each team so roles are recognizable without color'
   })
 
   await waitFor(() => expect(container.querySelectorAll('.board-card')).toHaveLength(6))
-  const symbols = Array.from(container.querySelectorAll('.board-card .card-symbol'))
+  const symbols = Array.from(container.querySelectorAll<HTMLElement>('.board-card .card-symbol'))
   expect(symbols.map((symbol) => symbol.querySelector('svg')?.getAttribute('class'))).toEqual([
     'lucide lucide-diamond',
     'lucide lucide-triangle',
@@ -284,5 +284,6 @@ it('uses a distinct shape for each team so roles are recognizable without color'
     'lucide lucide-flag',
   ])
   expect(symbols[4].textContent).toBe('—')
+  expect(symbols[0].style.color).toBe('rgb(36, 74, 143)')
   expect(container.querySelector('.card-symbol')?.textContent).not.toContain('✦')
 })
