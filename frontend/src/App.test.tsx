@@ -83,6 +83,9 @@ it('shoots confetti in the winner color from the winning cards when the game fin
   const pieces = Array.from(container.querySelectorAll<HTMLElement>('.confetti-piece'))
   for (const piece of pieces) {
     expect(piece.style.backgroundColor).toBe('rgb(53, 105, 212)')
+    const startY = Number.parseFloat(piece.style.top)
+    const fallDistance = Number.parseFloat(piece.style.getPropertyValue('--dy-end'))
+    expect(startY + fallDistance).toBeGreaterThan(window.innerHeight)
   }
 })
 

@@ -97,6 +97,7 @@ interface ConfettiPiece {
   y: number
   dx: number
   dy: number
+  fall: number
   rot: number
   delay: number
   size: number
@@ -291,6 +292,10 @@ function App() {
       ]),
     )
     const winnerIds = new Set(finished.winners)
+    const boardBottom = Math.max(
+      board.offsetHeight + 24,
+      window.innerHeight - board.getBoundingClientRect().top + 24,
+    )
     const pieces: ConfettiPiece[] = []
     let pieceId = 0
     for (const field of currentView.fields) {
@@ -315,15 +320,16 @@ function App() {
           y: card.offsetTop + card.offsetHeight / 2,
           dx: Math.cos(angle) * distance,
           dy: Math.sin(angle) * distance,
+          fall: boardBottom,
           rot: (Math.random() - 0.5) * 720,
-          delay: Math.random() * 180,
+          delay: Math.random() * 260,
           size: 5 + Math.random() * 5,
           color: teamColors[team.color],
         })
       }
     }
     setConfetti(pieces)
-    const timer = window.setTimeout(() => setConfetti([]), 2400)
+    const timer = window.setTimeout(() => setConfetti([]), 3300)
     return () => window.clearTimeout(timer)
   }, [finishKey])
 
@@ -701,8 +707,8 @@ function App() {
                         backgroundColor: piece.color,
                         '--dx': `${piece.dx}px`,
                         '--dy': `${piece.dy}px`,
-                        '--dx-end': `${piece.dx * 1.25}px`,
-                        '--dy-end': `${piece.dy + 110}px`,
+                        '--dx-end': `${piece.dx * 1.4}px`,
+                        '--dy-end': `${piece.fall - piece.y}px`,
                         '--rot': `${piece.rot}deg`,
                         '--rot-mid': `${piece.rot * 0.7}deg`,
                         '--delay': `${piece.delay}ms`,
