@@ -43,6 +43,52 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('does not render banners above the game pane on backend errors or guess outcomes', async () => {
+  const { container } = render(<App />)
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  sockets[0].emit('open')
+
+  const view = {
+    game_id: 123456789,
+    board: { width: 2, height: 2, cards_per_team: 1, hardcore: false },
+    teams: [
+      { id: 0, color: 'Blue', score: 0 },
+      { id: 1, color: 'Red', score: 0 },
+    ],
+    online_counts: [],
+    shared_online_counts: { players: 1, game_masters: 1 },
+    turn_order: [0, 1],
+    next_team: 0,
+    current_turn: null,
+    fields: [
+      { index: 0, word: 'Stern', revealed: false, guessed: false },
+      { index: 1, word: 'Mond', revealed: false, guessed: false },
+      { index: 2, word: 'Nacht', revealed: false, guessed: false },
+      { index: 3, word: 'Dolch', revealed: false, guessed: false },
+    ],
+    phase: { InProgress: { active_team: 0 } },
+  }
+
+  sockets[0].emitMessage({
+    type: 'InitParticipantResponse',
+    payload: { game_id: 123456789, part: 'Player', team_id: null, view },
+  })
+  await waitFor(() => expect(container.querySelector('.board-grid')).not.toBeNull())
+
+  sockets[0].emitMessage({
+    type: 'ErrorResponse',
+    payload: { text: 'join a game before requesting its view' },
+  })
+  sockets[0].emitMessage({
+    type: 'SubmitGuessResponse',
+    payload: { outcome: 'Incorrect', view },
+  })
+
+  expect(container.querySelector('.error-banner')).toBeNull()
+  expect(container.querySelector('.outcome-banner')).toBeNull()
+  expect(container.querySelector('.game-layout')?.firstElementChild?.className).toContain('board-panel')
+})
+
 it('names the winning team when an opponent finishes its cards', async () => {
   const { container } = render(<App />)
   await waitFor(() => expect(sockets).toHaveLength(1))
