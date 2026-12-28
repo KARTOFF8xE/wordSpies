@@ -36,6 +36,7 @@ interface FieldView {
   word: string
   assignment?: Assignment
   revealed: boolean
+  guessed: boolean
 }
 
 interface SharedOnlineCounts {
@@ -618,16 +619,17 @@ function App() {
                     ? team.color.toLowerCase()
                     : 'hidden'
               const canClick = isMyTurn && !field.revealed && !busy
+              const endRevealed = isFinished && !field.guessed
               return (
                 <button
-                  className={`board-card board-card--${cardClass} ${field.revealed ? 'board-card--revealed' : ''} ${isGameMaster && field.revealed ? 'board-card--master-guessed' : ''} ${canClick ? 'board-card--clickable' : ''}`}
+                  className={`board-card board-card--${cardClass} ${field.revealed ? 'board-card--revealed' : ''} ${endRevealed ? 'board-card--end-revealed' : ''} ${isGameMaster && field.revealed && !isFinished ? 'board-card--master-guessed' : ''} ${canClick ? 'board-card--clickable' : ''}`}
                   key={field.index}
                   type="button"
                   onClick={() => submitGuess(field.index)}
                   disabled={!canClick}
                   aria-label={`${field.word}${field.revealed ? ', aufgedeckt' : ''}`}
                 >
-                  {revealRole && (
+                  {revealRole && !endRevealed && (
                     <span className={`card-symbol card-symbol--${cardClass}`}>
                       {cardClass === 'assassin' ? <Flag size={14} /> : cardClass === 'neutral' ? '—' : '✦'}
                     </span>
@@ -648,13 +650,21 @@ function App() {
             {isFinished ? (
               <div className="finished-state">
                 <div className="finished-icon"><Flag size={21} /></div>
-                <h2>{finished?.losing_team === null ? 'Ein Team gewinnt!' : 'Runde vorbei.'}</h2>
+                <h2>
+                  {finished && finished.losing_team !== null
+                    ? 'Runde vorbei.'
+                    : winners && winners.length > 0
+                      ? `${winners.map((team) => teamName(team.color)).join(' · ')} gewinnt!`
+                      : 'Ein Team gewinnt!'}
+                </h2>
                 <p>
                   {finished && finished.losing_team !== null
                     ? `${losingTeam ? teamName(losingTeam.color) : 'Ein Team'} hat den Assassinen erwischt.`
-                    : 'Alle Karten des Teams wurden gefunden.'}
+                    : winners && winners.length === 1
+                      ? `Alle Karten von ${teamName(winners[0].color)} wurden aufgedeckt.`
+                      : 'Alle Karten des Teams wurden aufgedeckt.'}
                 </p>
-                {winners && winners.length > 0 && <strong className="winner-list">Sieg: {winners.map((team) => teamName(team.color)).join(' · ')}</strong>}
+                {winners && winners.length > 1 && <strong className="winner-list">Sieg: {winners.map((team) => teamName(team.color)).join(' · ')}</strong>}
               </div>
             ) : (
               <>
@@ -719,7 +729,7 @@ function App() {
                       )}
                     </span>
                     {team.id === activeTeamId && !isFinished && <span className="playing-label">AM ZUG</span>}
-                    <strong className="team-score" title="Bereits erratene Wörter">{team.score}</strong>
+                    <strong className="team-score" title="Aufgedeckte Karten dieses Teams">{team.score}</strong>
                     <span
                       className="online-count"
                       aria-label={`${gameMastersOnline} Spielleitung und ${playersOnline} Spieler online`}
