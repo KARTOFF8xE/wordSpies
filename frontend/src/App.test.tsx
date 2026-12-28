@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -41,6 +41,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+  document.execCommand = undefined as unknown as typeof document.execCommand
 })
 
 it('shoots confetti in the winner color from the winning cards when the game finishes', async () => {
@@ -287,4 +289,64 @@ it('uses a distinct shape for each team so roles are recognizable without color'
   expect(symbols[4].textContent).toBe('—')
   expect(symbols[0].style.color).toBe('rgb(36, 74, 143)')
   expect(container.querySelector('.card-symbol')?.textContent).not.toContain('✦')
+})
+
+it('copies the game number via the clipboard API and falls back when it is unavailable', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  const execCommand = vi.fn().mockReturnValue(true)
+  document.execCommand = execCommand
+
+  const { container } = render(<App />)
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  sockets[0].emit('open')
+
+  sockets[0].emitMessage({
+    type: 'InitParticipantResponse',
+    payload: {
+      game_id: 123456789,
+      part: 'Player',
+      team_id: null,
+      view: {
+        game_id: 123456789,
+        board: { width: 2, height: 2, cards_per_team: 1, hardcore: false },
+        teams: [
+          { id: 0, color: 'Blue', score: 0 },
+          { id: 1, color: 'Red', score: 0 },
+        ],
+        online_counts: [],
+        shared_online_counts: { players: 1, game_masters: 1 },
+        turn_order: [0, 1],
+        next_team: 0,
+        current_turn: null,
+        fields: [
+          { index: 0, word: 'Stern', revealed: false, guessed: false },
+          { index: 1, word: 'Mond', revealed: false, guessed: false },
+          { index: 2, word: 'Nacht', revealed: false, guessed: false },
+          { index: 3, word: 'Dolch', revealed: false, guessed: false },
+        ],
+        phase: { InProgress: { active_team: 0 } },
+      },
+    },
+  })
+  await waitFor(() => expect(container.querySelector('.room-pill')).not.toBeNull())
+
+  const copyButton = container.querySelector<HTMLButtonElement>('.room-pill button')!
+  fireEvent.click(copyButton)
+  await waitFor(() => expect(copyButton.querySelector('.lucide-check')).not.toBeNull())
+  expect(writeText).toHaveBeenCalledWith('123456789')
+  expect(execCommand).not.toHaveBeenCalled()
+
+  writeText.mockRejectedValue(new Error('clipboard denied'))
+  fireEvent.click(copyButton)
+  await waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'))
+  expect(container.querySelector('.room-copy-error')).toBeNull()
+
+  execCommand.mockReturnValueOnce(false)
+  fireEvent.click(copyButton)
+  await waitFor(() =>
+    expect(container.querySelector('.room-copy-error')?.textContent).toContain(
+      'Spielnummer konnte nicht kopiert werden.',
+    ),
+  )
 })

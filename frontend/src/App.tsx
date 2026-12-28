@@ -144,6 +144,7 @@ function App() {
   const boardRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<GameView | null>(null)
   const celebratedFinishRef = useRef<string | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
   const pendingActionRef = useRef<Exclude<ErrorLocation, 'connection'>>('join')
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>(
     'connecting',
@@ -281,6 +282,13 @@ function App() {
     }, 10000)
     return () => window.clearInterval(poll)
   }, [busy, connection, sendMessage, session])
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    },
+    [],
+  )
 
   useEffect(() => {
     viewRef.current = view
@@ -425,13 +433,41 @@ function App() {
 
   async function copyGameId() {
     if (!view) return
+    const text = String(view.game_id)
+    let copiedText = false
     try {
-      await navigator.clipboard.writeText(String(view.game_id))
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        copiedText = true
+      }
     } catch {
-      setError('Spielnummer konnte nicht kopiert werden.')
+      copiedText = false
     }
+    if (!copiedText) {
+      const input = document.createElement('textarea')
+      input.value = text
+      input.setAttribute('readonly', '')
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      input.select()
+      input.setSelectionRange(0, text.length)
+      try {
+        copiedText = document.execCommand('copy')
+      } catch {
+        copiedText = false
+      }
+      document.body.removeChild(input)
+    }
+    if (!copiedText) {
+      setError('Spielnummer konnte nicht kopiert werden.')
+      setErrorLocation('game')
+      return
+    }
+    setError('')
+    setCopied(true)
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600)
   }
 
   if (!view || !session) {
@@ -758,6 +794,9 @@ function App() {
               {copied ? <Check size={16} /> : <Clipboard size={16} />}
             </button>
           </div>
+          {error && errorLocation === 'game' && (
+            <p className="room-copy-error" role="alert">{error}</p>
+          )}
 
           <section className="sidebar-card turn-card">
             <div className="sidebar-card-head">

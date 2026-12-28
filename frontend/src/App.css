@@ -661,6 +661,12 @@
   cursor: pointer;
 }
 
+.room-copy-error {
+  margin: 5px 2px 0;
+  color: #b42318;
+  font-size: 11px;
+}
+
 .game-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 345px;
