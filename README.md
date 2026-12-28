@@ -88,8 +88,10 @@ npm run preview
    teamübergreifende Spielleitung online.
 3. Die Spielleitung gibt für das aktive Team einen Hinweis und eine Zahl ein.
    Spielende tippen auf Karten oder überspringen den restlichen Zug.
-4. Die Oberfläche fragt den Spielstand regelmäßig ab; Änderungen werden noch
-   nicht live an alle verbundenen Clients übertragen.
+4. Änderungen (Hinweise, Rateversuche, Zugwechsel) werden per `GameViewPush`
+   sofort an alle verbundenen Clients übertragen, jeweils mit der passenden
+   rollenabhängigen Spielansicht; eine Abfrage alle 10 Sekunden dient nur als
+   Fallback.
 
 Spieler sehen nur die Zuordnung bereits aufgedeckter Karten. Die Spielleitung
 sieht den vollständigen Schlüssel. **Rollen sind aktuell nicht authentifiziert
@@ -131,9 +133,17 @@ Hinweis, Versuch und Zug überspringen:
 ```
 
 Die Versuchsantwort enthält `Correct`, `Incorrect`, `Assassin` oder `Ignored`
-sowie die aktualisierte rollenabhängige Spielansicht. Bereits aufgedeckte
-Karten lösen keine Spielzustandsänderung aus. Ein neutraler oder gegnerischer
-Treffer beendet den Zug; ein Assassinen-Treffer beendet das Spiel.
+sowie die aktualisierte rollenabhängige Spielansicht. Alle übrigen verbundenen
+Teilnehmenden erhalten bei Änderungen zusätzlich eine `GameViewPush`-Nachricht
+mit ihrer eigenen Spielansicht:
+
+```json
+{"type":"GameViewPush","payload":{"view":{...}}}
+```
+
+Bereits aufgedeckte Karten lösen keine Spielzustandsänderung aus. Ein neutraler
+oder gegnerischer Treffer beendet den Zug; ein Assassinen-Treffer beendet das
+Spiel.
 
 ## Prüfen
 
@@ -189,7 +199,7 @@ Commits-Format folgen (bei Squash-Merges wird der Titel zum Commit):
 - `chore: ...` — kein Release
 - `feat!: ...` — Major
 
-Da die aktuelle Version `0.1.0` ist, wird ein Major-Bump bei `feat!` zu
+Da die aktuelle Version `0.2.0` ist, wird ein Major-Bump bei `feat!` zu
 `1.0.0`; ein normales `feat` erhöht weiterhin die Minor-Version.
 GitHub Actions muss in den Repository-Einstellungen PRs erstellen dürfen. Mit
 dem Standard-`GITHUB_TOKEN` werden CI-Workflows auf vom Bot erstellten Release-
