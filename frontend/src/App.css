@@ -661,6 +661,12 @@
   cursor: pointer;
 }
 
+.room-copy-error {
+  margin: 5px 2px 0;
+  color: #b42318;
+  font-size: 11px;
+}
+
 .game-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 345px;
@@ -768,9 +774,24 @@
 
 .confetti-piece {
   position: absolute;
-  border-radius: 2px;
   transform: translate(-50%, -50%);
   animation: confetti-shoot 2800ms var(--delay, 0ms) forwards;
+}
+
+.confetti-piece--diamond {
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+.confetti-piece--triangle {
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+}
+
+.confetti-piece--circle {
+  border-radius: 50%;
+}
+
+.confetti-piece--square {
+  border-radius: 1px;
 }
 
 @keyframes confetti-shoot {
@@ -925,7 +946,12 @@
   top: 4px;
   left: 5px;
   font-size: 9px;
-  opacity: 0.7;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.card-symbol svg {
+  display: block;
 }
 
 .card-symbol--assassin {

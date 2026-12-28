@@ -94,8 +94,10 @@ npm run preview
    Fallback.
 
 Spieler sehen nur die Zuordnung bereits aufgedeckter Karten. Die Spielleitung
-sieht den vollständigen Schlüssel. **Rollen sind aktuell nicht authentifiziert
-und werden vom Client gewählt** — daher ist die Oberfläche für private Runden,
+sieht den vollständigen Schlüssel. Ein Symbol in der Kartenecke kennzeichnet die
+Zuordnung unabhängig von der Farbe (◆ Blau, ▲ Rot, ● Grün, ■ Gelb, — Neutral,
+Flagge Assassine). **Rollen sind aktuell nicht authentifiziert und werden vom
+Client gewählt** — daher ist die Oberfläche für private Runden,
 nicht für vertrauensunwürdige öffentliche Spiele gedacht.
 
 ## Nachrichtenbeispiele

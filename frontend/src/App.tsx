@@ -3,20 +3,26 @@ import {
   ArrowDownRight,
   ArrowRight,
   Check,
+  Circle,
   Clipboard,
   Crown,
+  Diamond,
   Eye,
   Flag,
   Lightbulb,
   RotateCw,
   Shield,
   Sparkles,
+  Square,
+  Triangle,
   Users,
   Wifi,
   WifiOff,
 } from 'lucide-react'
 import type { CSSProperties, FormEvent } from 'react'
 import './App.css'
+
+type SymbolShape = 'diamond' | 'triangle' | 'circle' | 'square'
 
 type Participant = 'Player' | 'GameMaster'
 type Assignment = { Team: number } | 'Neutral' | 'Assassin'
@@ -102,6 +108,7 @@ interface ConfettiPiece {
   delay: number
   size: number
   color: string
+  shape: SymbolShape
 }
 
 const teamColors: Record<Team['color'], string> = {
@@ -118,6 +125,16 @@ const teamNames: Record<Team['color'], string> = {
   Yellow: 'Gelb',
 }
 
+const teamSymbols: Record<
+  Team['color'],
+  { Icon: typeof Diamond; shape: SymbolShape; color: string }
+> = {
+  Blue: { Icon: Diamond, shape: 'diamond', color: '#244a8f' },
+  Red: { Icon: Triangle, shape: 'triangle', color: '#963128' },
+  Green: { Icon: Circle, shape: 'circle', color: '#146550' },
+  Yellow: { Icon: Square, shape: 'square', color: '#846018' },
+}
+
 function teamName(color: Team['color']) {
   return `Team ${teamNames[color]}`
 }
@@ -127,6 +144,7 @@ function App() {
   const boardRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<GameView | null>(null)
   const celebratedFinishRef = useRef<string | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
   const pendingActionRef = useRef<Exclude<ErrorLocation, 'connection'>>('join')
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>(
     'connecting',
@@ -265,6 +283,13 @@ function App() {
     return () => window.clearInterval(poll)
   }, [busy, connection, sendMessage, session])
 
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    },
+    [],
+  )
+
   useEffect(() => {
     viewRef.current = view
   }, [view])
@@ -323,8 +348,9 @@ function App() {
           fall: boardBottom,
           rot: (Math.random() - 0.5) * 720,
           delay: Math.random() * 260,
-          size: 5 + Math.random() * 5,
-          color: teamColors[team.color],
+          size: 7 + Math.random() * 5,
+          color: teamSymbols[team.color].color,
+          shape: teamSymbols[team.color].shape,
         })
       }
     }
@@ -407,13 +433,41 @@ function App() {
 
   async function copyGameId() {
     if (!view) return
+    const text = String(view.game_id)
+    let copiedText = false
     try {
-      await navigator.clipboard.writeText(String(view.game_id))
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        copiedText = true
+      }
     } catch {
-      setError('Spielnummer konnte nicht kopiert werden.')
+      copiedText = false
     }
+    if (!copiedText) {
+      const input = document.createElement('textarea')
+      input.value = text
+      input.setAttribute('readonly', '')
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      input.select()
+      input.setSelectionRange(0, text.length)
+      try {
+        copiedText = document.execCommand('copy')
+      } catch {
+        copiedText = false
+      }
+      document.body.removeChild(input)
+    }
+    if (!copiedText) {
+      setError('Spielnummer konnte nicht kopiert werden.')
+      setErrorLocation('game')
+      return
+    }
+    setError('')
+    setCopied(true)
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600)
   }
 
   if (!view || !session) {
@@ -671,6 +725,8 @@ function App() {
                   : team
                     ? team.color.toLowerCase()
                     : 'hidden'
+              const symbol = team ? teamSymbols[team.color] : null
+              const TeamSymbol = symbol?.Icon ?? null
               const canClick = isMyTurn && !field.revealed && !busy
               const endRevealed = isFinished && !field.guessed
               return (
@@ -684,8 +740,17 @@ function App() {
                   aria-label={`${field.word}${field.revealed ? ', aufgedeckt' : ''}`}
                 >
                   {revealRole && !endRevealed && (
-                    <span className={`card-symbol card-symbol--${cardClass}`}>
-                      {cardClass === 'assassin' ? <Flag size={14} /> : cardClass === 'neutral' ? '—' : '✦'}
+                    <span
+                      className={`card-symbol card-symbol--${cardClass}`}
+                      style={symbol ? { color: symbol.color } : undefined}
+                    >
+                      {cardClass === 'assassin' ? (
+                        <Flag size={14} />
+                      ) : cardClass === 'neutral' ? (
+                        '—'
+                      ) : TeamSymbol ? (
+                        <TeamSymbol size={13} strokeWidth={2.6} />
+                      ) : null}
                     </span>
                   )}
                   <span>{field.word}</span>
@@ -697,13 +762,13 @@ function App() {
                 {confetti.map((piece) => (
                   <span
                     key={piece.id}
-                    className="confetti-piece"
+                    className={`confetti-piece confetti-piece--${piece.shape}`}
                     style={
                       {
                         left: piece.x,
                         top: piece.y,
                         width: piece.size,
-                        height: piece.size * 0.6,
+                        height: piece.size,
                         backgroundColor: piece.color,
                         '--dx': `${piece.dx}px`,
                         '--dy': `${piece.dy}px`,
@@ -729,6 +794,9 @@ function App() {
               {copied ? <Check size={16} /> : <Clipboard size={16} />}
             </button>
           </div>
+          {error && errorLocation === 'game' && (
+            <p className="room-copy-error" role="alert">{error}</p>
+          )}
 
           <section className="sidebar-card turn-card">
             <div className="sidebar-card-head">
