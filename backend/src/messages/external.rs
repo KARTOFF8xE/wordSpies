@@ -66,6 +66,9 @@ pub enum Responses {
     GetGameViewResponse {
         view: GameView,
     },
+    GameViewPush {
+        view: GameView,
+    },
     ErrorResponse {
         text: String,
     },

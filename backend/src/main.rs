@@ -33,7 +33,10 @@ struct AppState {
 async fn main() -> std::io::Result<()> {
     env_logger::init();
 
-    let server_actor = ServerActor { games: Vec::new() };
+    let server_actor = ServerActor {
+        games: Vec::new(),
+        connections: Vec::new(),
+    };
 
     let server_address = server_actor.start();
     log::info!("started serverActor");
