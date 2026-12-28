@@ -43,6 +43,49 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('shoots confetti in the winner color from the winning cards when the game finishes', async () => {
+  const { container } = render(<App />)
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  sockets[0].emit('open')
+
+  sockets[0].emitMessage({
+    type: 'InitParticipantResponse',
+    payload: {
+      game_id: 123456789,
+      part: 'Player',
+      team_id: null,
+      view: {
+        game_id: 123456789,
+        board: { width: 2, height: 3, cards_per_team: 2, hardcore: false },
+        teams: [
+          { id: 0, color: 'Blue', score: 2 },
+          { id: 1, color: 'Red', score: 0 },
+        ],
+        online_counts: [],
+        shared_online_counts: { players: 1, game_masters: 1 },
+        turn_order: [0, 1],
+        next_team: null,
+        current_turn: null,
+        fields: [
+          { index: 0, word: 'Stern', assignment: { Team: 0 }, revealed: true, guessed: true },
+          { index: 1, word: 'Mond', assignment: { Team: 1 }, revealed: true, guessed: true },
+          { index: 2, word: 'Nacht', assignment: 'Neutral', revealed: true, guessed: false },
+          { index: 3, word: 'Dolch', assignment: 'Assassin', revealed: true, guessed: false },
+          { index: 4, word: 'Sonne', assignment: { Team: 0 }, revealed: true, guessed: true },
+          { index: 5, word: 'Licht', assignment: { Team: 1 }, revealed: true, guessed: false },
+        ],
+        phase: { Finished: { winners: [0], losing_team: 1 } },
+      },
+    },
+  })
+
+  await waitFor(() => expect(container.querySelectorAll('.confetti-piece')).toHaveLength(14))
+  const pieces = Array.from(container.querySelectorAll<HTMLElement>('.confetti-piece'))
+  for (const piece of pieces) {
+    expect(piece.style.backgroundColor).toBe('rgb(53, 105, 212)')
+  }
+})
+
 it('does not render banners above the game pane on backend errors or guess outcomes', async () => {
   const { container } = render(<App />)
   await waitFor(() => expect(sockets).toHaveLength(1))

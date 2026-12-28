@@ -15,7 +15,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react'
-import type { FormEvent } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
 import './App.css'
 
 type Participant = 'Player' | 'GameMaster'
@@ -91,6 +91,18 @@ interface Session {
   role: Participant
 }
 
+interface ConfettiPiece {
+  id: number
+  x: number
+  y: number
+  dx: number
+  dy: number
+  rot: number
+  delay: number
+  size: number
+  color: string
+}
+
 const teamColors: Record<Team['color'], string> = {
   Blue: '#3569d4',
   Red: '#d94a3d',
@@ -111,6 +123,9 @@ function teamName(color: Team['color']) {
 
 function App() {
   const socketRef = useRef<WebSocket | null>(null)
+  const boardRef = useRef<HTMLDivElement | null>(null)
+  const viewRef = useRef<GameView | null>(null)
+  const celebratedFinishRef = useRef<string | null>(null)
   const pendingActionRef = useRef<Exclude<ErrorLocation, 'connection'>>('join')
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>(
     'connecting',
@@ -132,6 +147,11 @@ function App() {
   const [clue, setClue] = useState('')
   const [wordCount, setWordCount] = useState('2')
   const [copied, setCopied] = useState(false)
+  const [confetti, setConfetti] = useState<ConfettiPiece[]>([])
+  const finishedPhase =
+    view && view.phase !== 'Lobby' && 'Finished' in view.phase ? view.phase.Finished : null
+  const finishKey =
+    view && finishedPhase ? `${view.game_id}:${finishedPhase.winners.join(',')}` : ''
   const setupIsValid =
     teamCount * cardsPerTeam + Math.floor(teamCount / 2) + 1 <= width * height
 
@@ -243,6 +263,69 @@ function App() {
     }, 10000)
     return () => window.clearInterval(poll)
   }, [busy, connection, sendMessage, session])
+
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
+
+  useEffect(() => {
+    const currentView = viewRef.current
+    const finished =
+      currentView && currentView.phase !== 'Lobby' && 'Finished' in currentView.phase
+        ? currentView.phase.Finished
+        : null
+    if (!finishKey || !currentView || !finished) {
+      setConfetti([])
+      celebratedFinishRef.current = null
+      return
+    }
+    if (celebratedFinishRef.current === finishKey) return
+    celebratedFinishRef.current = finishKey
+
+    const board = boardRef.current
+    if (!board) return
+    const cards = new Map(
+      Array.from(board.querySelectorAll<HTMLElement>('[data-field-index]')).map((element) => [
+        Number(element.dataset.fieldIndex),
+        element,
+      ]),
+    )
+    const winnerIds = new Set(finished.winners)
+    const pieces: ConfettiPiece[] = []
+    let pieceId = 0
+    for (const field of currentView.fields) {
+      if (
+        !field.assignment ||
+        typeof field.assignment !== 'object' ||
+        !('Team' in field.assignment) ||
+        !winnerIds.has(field.assignment.Team)
+      ) {
+        continue
+      }
+      const teamId = field.assignment.Team
+      const card = cards.get(field.index)
+      const team = currentView.teams.find((item) => item.id === teamId)
+      if (!card || !team) continue
+      for (let index = 0; index < 7; index += 1) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.6
+        const distance = 90 + Math.random() * 150
+        pieces.push({
+          id: pieceId++,
+          x: card.offsetLeft + card.offsetWidth / 2,
+          y: card.offsetTop + card.offsetHeight / 2,
+          dx: Math.cos(angle) * distance,
+          dy: Math.sin(angle) * distance,
+          rot: (Math.random() - 0.5) * 720,
+          delay: Math.random() * 180,
+          size: 5 + Math.random() * 5,
+          color: teamColors[team.color],
+        })
+      }
+    }
+    setConfetti(pieces)
+    const timer = window.setTimeout(() => setConfetti([]), 2400)
+    return () => window.clearTimeout(timer)
+  }, [finishKey])
 
   function createGame(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -557,6 +640,7 @@ function App() {
           </div>
 
           <div
+            ref={boardRef}
             className={`board-grid ${busy ? 'board-grid--busy' : ''}`}
             style={{
               gridTemplateColumns: `repeat(${view.board.width}, minmax(0, 1fr))`,
@@ -587,6 +671,7 @@ function App() {
                 <button
                   className={`board-card board-card--${cardClass} ${field.revealed ? 'board-card--revealed' : ''} ${endRevealed ? 'board-card--end-revealed' : ''} ${isGameMaster && field.revealed && !isFinished ? 'board-card--master-guessed' : ''} ${canClick ? 'board-card--clickable' : ''}`}
                   key={field.index}
+                  data-field-index={field.index}
                   type="button"
                   onClick={() => submitGuess(field.index)}
                   disabled={!canClick}
@@ -601,6 +686,32 @@ function App() {
                 </button>
               )
             })}
+            {confetti.length > 0 && (
+              <div className="confetti-layer" aria-hidden="true">
+                {confetti.map((piece) => (
+                  <span
+                    key={piece.id}
+                    className="confetti-piece"
+                    style={
+                      {
+                        left: piece.x,
+                        top: piece.y,
+                        width: piece.size,
+                        height: piece.size * 0.6,
+                        backgroundColor: piece.color,
+                        '--dx': `${piece.dx}px`,
+                        '--dy': `${piece.dy}px`,
+                        '--dx-end': `${piece.dx * 1.25}px`,
+                        '--dy-end': `${piece.dy + 110}px`,
+                        '--rot': `${piece.rot}deg`,
+                        '--rot-mid': `${piece.rot * 0.7}deg`,
+                        '--delay': `${piece.delay}ms`,
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
