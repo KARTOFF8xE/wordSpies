@@ -188,6 +188,7 @@ pub struct Field {
     pub word: String,
     pub assignment: FieldAssignment,
     pub revealed: bool,
+    pub guessed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,7 +397,27 @@ impl GameState {
         }
 
         field.revealed = true;
+        field.guessed = true;
         let assignment = field.assignment.clone();
+        if let FieldAssignment::Team(assigned_team) = assignment {
+            let team = self
+                .teams
+                .iter_mut()
+                .find(|team| team.id == assigned_team)
+                .expect("team assignments always reference an existing team");
+            team.score += 1;
+
+            if self.fields.iter().all(|field| {
+                field.assignment != FieldAssignment::Team(assigned_team) || field.revealed
+            }) {
+                self.finish_with_winners(vec![assigned_team], None);
+                return Ok(if assigned_team == team_id {
+                    GuessOutcome::Correct
+                } else {
+                    GuessOutcome::Incorrect
+                });
+            }
+        }
         match assignment {
             FieldAssignment::Team(assigned_team) if assigned_team == team_id => {
                 let turn = self
@@ -404,18 +425,7 @@ impl GameState {
                     .as_mut()
                     .expect("active turn was validated");
                 turn.guesses_remaining -= 1;
-                let team = self
-                    .teams
-                    .iter_mut()
-                    .find(|team| team.id == team_id)
-                    .expect("team assignments always reference an existing team");
-                team.score += 1;
-
-                if self.fields.iter().all(|field| {
-                    field.assignment != FieldAssignment::Team(team_id) || field.revealed
-                }) {
-                    self.finish_with_winners(vec![team_id], None);
-                } else if turn.guesses_remaining == 0 {
+                if turn.guesses_remaining == 0 {
                     self.advance_turn()?;
                 }
                 Ok(GuessOutcome::Correct)
@@ -439,6 +449,9 @@ impl GameState {
 
     fn finish_with_winners(&mut self, winners: Vec<TeamId>, losing_team: Option<TeamId>) {
         self.current_turn = None;
+        for field in &mut self.fields {
+            field.revealed = true;
+        }
         self.phase = GamePhase::Finished {
             winners,
             losing_team,
@@ -506,6 +519,7 @@ impl GameState {
                 word,
                 assignment,
                 revealed: false,
+                guessed: false,
             })
             .collect();
 
@@ -582,6 +596,7 @@ pub struct FieldView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assignment: Option<FieldAssignment>,
     pub revealed: bool,
+    pub guessed: bool,
 }
 
 impl Game {
@@ -763,6 +778,7 @@ impl Game {
                     assignment: (is_game_master || field.revealed)
                         .then(|| field.assignment.clone()),
                     revealed: field.revealed,
+                    guessed: field.guessed,
                 })
                 .collect(),
             phase: self.state.phase.clone(),
