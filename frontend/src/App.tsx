@@ -86,7 +86,6 @@ type ServerMessage =
   | { type: 'GetGameViewResponse'; payload: { view: GameView } }
   | { type: 'GameViewPush'; payload: { view: GameView } }
   | { type: 'ErrorResponse'; payload: { text: string } }
-  | { type: 'ServerNotice'; payload: { text: string } }
 
 interface Session {
   gameId: number
@@ -235,9 +234,6 @@ function App() {
             setError(message.payload.text)
             setErrorLocation(pendingActionRef.current)
             setBusy(false)
-            break
-          case 'ServerNotice':
-            setNotice(message.payload.text)
             break
         }
       })
