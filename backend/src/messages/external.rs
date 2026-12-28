@@ -1,13 +1,11 @@
 use crate::models::common::{GameView, GuessOutcome, Participant, TeamId};
 use serde::{Deserialize, Serialize};
 
+// Wire protocol variant names end in `Request` by design.
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload")]
 pub enum Requests {
-    Ping,
-    Hello {
-        name: String,
-    },
     InitGameRequest {
         team_count: usize,
         width: usize,
@@ -41,9 +39,6 @@ pub enum Requests {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", content = "payload")]
 pub enum Responses {
-    ServerNotice {
-        text: String,
-    },
     InitGameResponse {
         game_id: usize,
     },

@@ -8,16 +8,14 @@ import {
   Eye,
   Flag,
   Lightbulb,
-  Radio,
   RotateCw,
   Shield,
-  SkipForward,
   Sparkles,
   Users,
   Wifi,
   WifiOff,
 } from 'lucide-react'
-import type { FormEvent } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
 import './App.css'
 
 type Participant = 'Player' | 'GameMaster'
@@ -86,7 +84,6 @@ type ServerMessage =
   | { type: 'GetGameViewResponse'; payload: { view: GameView } }
   | { type: 'GameViewPush'; payload: { view: GameView } }
   | { type: 'ErrorResponse'; payload: { text: string } }
-  | { type: 'ServerNotice'; payload: { text: string } }
 
 interface Session {
   gameId: number
@@ -94,11 +91,23 @@ interface Session {
   role: Participant
 }
 
+interface ConfettiPiece {
+  id: number
+  x: number
+  y: number
+  dx: number
+  dy: number
+  rot: number
+  delay: number
+  size: number
+  color: string
+}
+
 const teamColors: Record<Team['color'], string> = {
-  Blue: '#4b78d1',
-  Red: '#e16e62',
-  Green: '#4c9a76',
-  Yellow: '#d3a33c',
+  Blue: '#3569d4',
+  Red: '#d94a3d',
+  Green: '#2f9c78',
+  Yellow: '#d09222',
 }
 
 const teamNames: Record<Team['color'], string> = {
@@ -112,15 +121,11 @@ function teamName(color: Team['color']) {
   return `Team ${teamNames[color]}`
 }
 
-const outcomeCopy: Record<GuessOutcome, string> = {
-  Correct: 'Genau richtig — weiter geht’s!',
-  Incorrect: 'Falsche Karte. Der nächste Zug beginnt.',
-  Assassin: 'Assassine! Das Spiel ist beendet.',
-  Ignored: 'Diese Karte wurde bereits aufgedeckt.',
-}
-
 function App() {
   const socketRef = useRef<WebSocket | null>(null)
+  const boardRef = useRef<HTMLDivElement | null>(null)
+  const viewRef = useRef<GameView | null>(null)
+  const celebratedFinishRef = useRef<string | null>(null)
   const pendingActionRef = useRef<Exclude<ErrorLocation, 'connection'>>('join')
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>(
     'connecting',
@@ -131,7 +136,6 @@ function App() {
   const [errorLocation, setErrorLocation] = useState<ErrorLocation>('connection')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [lastOutcome, setLastOutcome] = useState<GuessOutcome | null>(null)
   const [gameId, setGameId] = useState('')
   const [role, setRole] = useState<Participant>('Player')
   const [teamId, setTeamId] = useState<number | null>(null)
@@ -141,8 +145,13 @@ function App() {
   const [cardsPerTeam, setCardsPerTeam] = useState(8)
   const [hardcore, setHardcore] = useState(false)
   const [clue, setClue] = useState('')
-  const [wordCount, setWordCount] = useState(2)
+  const [wordCount, setWordCount] = useState('2')
   const [copied, setCopied] = useState(false)
+  const [confetti, setConfetti] = useState<ConfettiPiece[]>([])
+  const finishedPhase =
+    view && view.phase !== 'Lobby' && 'Finished' in view.phase ? view.phase.Finished : null
+  const finishKey =
+    view && finishedPhase ? `${view.game_id}:${finishedPhase.winners.join(',')}` : ''
   const setupIsValid =
     teamCount * cardsPerTeam + Math.floor(teamCount / 2) + 1 <= width * height
 
@@ -222,22 +231,14 @@ function App() {
             setView(message.payload.view)
             break
           case 'SubmitGuessResponse':
-            setView(message.payload.view)
-            setLastOutcome(message.payload.outcome)
-            setBusy(false)
-            break
           case 'SkipTurnResponse':
             setView(message.payload.view)
-            setLastOutcome(null)
             setBusy(false)
             break
           case 'ErrorResponse':
             setError(message.payload.text)
             setErrorLocation(pendingActionRef.current)
             setBusy(false)
-            break
-          case 'ServerNotice':
-            setNotice(message.payload.text)
             break
         }
       })
@@ -262,6 +263,69 @@ function App() {
     }, 10000)
     return () => window.clearInterval(poll)
   }, [busy, connection, sendMessage, session])
+
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
+
+  useEffect(() => {
+    const currentView = viewRef.current
+    const finished =
+      currentView && currentView.phase !== 'Lobby' && 'Finished' in currentView.phase
+        ? currentView.phase.Finished
+        : null
+    if (!finishKey || !currentView || !finished) {
+      setConfetti([])
+      celebratedFinishRef.current = null
+      return
+    }
+    if (celebratedFinishRef.current === finishKey) return
+    celebratedFinishRef.current = finishKey
+
+    const board = boardRef.current
+    if (!board) return
+    const cards = new Map(
+      Array.from(board.querySelectorAll<HTMLElement>('[data-field-index]')).map((element) => [
+        Number(element.dataset.fieldIndex),
+        element,
+      ]),
+    )
+    const winnerIds = new Set(finished.winners)
+    const pieces: ConfettiPiece[] = []
+    let pieceId = 0
+    for (const field of currentView.fields) {
+      if (
+        !field.assignment ||
+        typeof field.assignment !== 'object' ||
+        !('Team' in field.assignment) ||
+        !winnerIds.has(field.assignment.Team)
+      ) {
+        continue
+      }
+      const teamId = field.assignment.Team
+      const card = cards.get(field.index)
+      const team = currentView.teams.find((item) => item.id === teamId)
+      if (!card || !team) continue
+      for (let index = 0; index < 7; index += 1) {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.6
+        const distance = 90 + Math.random() * 150
+        pieces.push({
+          id: pieceId++,
+          x: card.offsetLeft + card.offsetWidth / 2,
+          y: card.offsetTop + card.offsetHeight / 2,
+          dx: Math.cos(angle) * distance,
+          dy: Math.sin(angle) * distance,
+          rot: (Math.random() - 0.5) * 720,
+          delay: Math.random() * 180,
+          size: 5 + Math.random() * 5,
+          color: teamColors[team.color],
+        })
+      }
+    }
+    setConfetti(pieces)
+    const timer = window.setTimeout(() => setConfetti([]), 2400)
+    return () => window.clearTimeout(timer)
+  }, [finishKey])
 
   function createGame(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -300,6 +364,8 @@ function App() {
   function submitClue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!session) return
+    const parsedWordCount = Number(wordCount)
+    if (!Number.isInteger(parsedWordCount) || parsedWordCount < 1 || parsedWordCount > 99) return
     pendingActionRef.current = 'game'
     setBusy(true)
     sendMessage({
@@ -307,7 +373,7 @@ function App() {
       payload: {
         game_id: session.gameId,
         clue,
-        word_count: wordCount,
+        word_count: parsedWordCount,
       },
     })
     setClue('')
@@ -317,7 +383,6 @@ function App() {
     if (!session || busy) return
     pendingActionRef.current = 'game'
     setBusy(true)
-    setLastOutcome(null)
     sendMessage({
       type: 'SubmitGuessRequest',
       payload: { game_id: session.gameId, field_index: fieldIndex },
@@ -328,7 +393,6 @@ function App() {
     if (!session || busy) return
     pendingActionRef.current = 'game'
     setBusy(true)
-    setLastOutcome(null)
     sendMessage({
       type: 'SkipTurnRequest',
       payload: { game_id: session.gameId },
@@ -557,28 +621,6 @@ function App() {
   return (
     <main className="app-shell game-shell">
       <Header connection={connection} />
-      <section className="game-heading">
-        <div>
-          <div className="eyebrow"><span className="live-pulse" /> DIE RUNDE LÄUFT</div>
-          <h1>Wort für Wort.</h1>
-          <p>Augen auf, Köpfchen an — euer Team ist dran.</p>
-        </div>
-        <div className="room-pill">
-          <span>SPIELNUMMER</span>
-          <strong>#{view.game_id}</strong>
-          <button type="button" onClick={copyGameId} aria-label="Spielnummer kopieren">
-            {copied ? <Check size={16} /> : <Clipboard size={16} />}
-          </button>
-        </div>
-      </section>
-
-      {error && <div className="error-banner game-error" role="alert">{error}</div>}
-      {lastOutcome && (
-        <div className={`outcome-banner outcome-banner--${lastOutcome.toLowerCase()}`}>
-          <Sparkles size={17} /> {outcomeCopy[lastOutcome]}
-          <button type="button" onClick={() => setLastOutcome(null)} aria-label="Meldung schließen">×</button>
-        </div>
-      )}
 
       <section className="game-layout">
         <div className="board-panel">
@@ -598,6 +640,7 @@ function App() {
           </div>
 
           <div
+            ref={boardRef}
             className={`board-grid ${busy ? 'board-grid--busy' : ''}`}
             style={{
               gridTemplateColumns: `repeat(${view.board.width}, minmax(0, 1fr))`,
@@ -628,6 +671,7 @@ function App() {
                 <button
                   className={`board-card board-card--${cardClass} ${field.revealed ? 'board-card--revealed' : ''} ${endRevealed ? 'board-card--end-revealed' : ''} ${isGameMaster && field.revealed && !isFinished ? 'board-card--master-guessed' : ''} ${canClick ? 'board-card--clickable' : ''}`}
                   key={field.index}
+                  data-field-index={field.index}
                   type="button"
                   onClick={() => submitGuess(field.index)}
                   disabled={!canClick}
@@ -642,10 +686,44 @@ function App() {
                 </button>
               )
             })}
+            {confetti.length > 0 && (
+              <div className="confetti-layer" aria-hidden="true">
+                {confetti.map((piece) => (
+                  <span
+                    key={piece.id}
+                    className="confetti-piece"
+                    style={
+                      {
+                        left: piece.x,
+                        top: piece.y,
+                        width: piece.size,
+                        height: piece.size * 0.6,
+                        backgroundColor: piece.color,
+                        '--dx': `${piece.dx}px`,
+                        '--dy': `${piece.dy}px`,
+                        '--dx-end': `${piece.dx * 1.25}px`,
+                        '--dy-end': `${piece.dy + 110}px`,
+                        '--rot': `${piece.rot}deg`,
+                        '--rot-mid': `${piece.rot * 0.7}deg`,
+                        '--delay': `${piece.delay}ms`,
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
         <aside className="game-sidebar">
+          <div className="room-pill">
+            <span>SPIELNUMMER</span>
+            <strong>#{view.game_id}</strong>
+            <button type="button" onClick={copyGameId} aria-label="Spielnummer kopieren">
+              {copied ? <Check size={16} /> : <Clipboard size={16} />}
+            </button>
+          </div>
+
           <section className="sidebar-card turn-card">
             <div className="sidebar-card-head">
               <span className="section-kicker">ZUGSTATUS</span>
@@ -783,10 +861,11 @@ function App() {
                   <span>Anzahl Wörter</span>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min="1"
                     max="99"
                     value={wordCount}
-                    onChange={(event) => setWordCount(Math.max(1, Number(event.target.value)))}
+                    onChange={(event) => setWordCount(event.target.value)}
                     required
                     disabled={!canGiveClue || busy || isFinished}
                   />
@@ -809,14 +888,11 @@ function App() {
                   : 'Wenn euer Team dran ist, tippt ihr auf die Karte, die zum Hinweis passt.'}
               </p>
               <button className="secondary-button skip-button" type="button" onClick={skipTurn} disabled={!isMyTurn || busy || isFinished}>
-                <SkipForward size={17} /> Zug überspringen
+                <ArrowRight size={17} /> Weiter
               </button>
-              <p className="action-footnote">Überspringen deckt keine weitere Karte auf.</p>
+              <p className="action-footnote">Weiter beendet euren Zug, ohne eine Karte aufzudecken.</p>
             </section>
           )}
-
-          {lastOutcome && <div className="sidebar-feedback"><Sparkles size={15} />{outcomeCopy[lastOutcome]}</div>}
-          <div className="team-note"><Shield size={15} />Geheime Karten bleiben geheim.</div>
         </aside>
       </section>
       <footer className="page-footer game-footer">
@@ -846,7 +922,6 @@ function Header({ connection }: { connection: 'connecting' | 'connected' | 'disc
         <span className="brand-word">Word<span>Spies</span><small>WORD PARTY</small></span>
       </a>
       <div className="header-right">
-        <span className="header-tag"><Radio size={13} /> ONLINE EDITION</span>
         <span className={`connection-status connection-status--${connection}`}>
           {connection === 'connected' ? <Wifi size={15} /> : <WifiOff size={15} />}
           {connection === 'connected' ? 'VERBUNDEN' : connection === 'connecting' ? 'VERBINDET' : 'OFFLINE'}

@@ -45,21 +45,6 @@ impl StreamHandler<Result<ws::Message, ws::ProtocolError>> for MyWs {
                 log::debug!("ws received {message:?}");
 
                 match message {
-                    Requests::Ping => {
-                        ctx.text(
-                            serde_json::to_string(&Responses::ServerNotice {
-                                text: "Pong".into(),
-                            })
-                            .unwrap(),
-                        );
-                    }
-                    Requests::Hello { name } => {
-                        let greet: String = "Hello ".to_string() + &name;
-                        ctx.text(
-                            serde_json::to_string(&Responses::ServerNotice { text: greet })
-                                .unwrap(),
-                        );
-                    }
                     Requests::InitGameRequest {
                         team_count,
                         width,
