@@ -107,3 +107,9 @@ pub struct GetGameViewInternal {
 pub struct GetGameViewResponseInternal {
     pub result: Result<GameView, std::io::Error>,
 }
+
+#[derive(Message, Debug)]
+#[rtype(result = "Result<bool, std::io::Error>")]
+pub struct GameViewPushInternal {
+    pub view: GameView,
+}

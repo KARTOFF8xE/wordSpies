@@ -5,10 +5,11 @@ use actix_web_actors::ws;
 use crate::handlers::server_actor::ServerActor;
 use crate::messages::external::{Requests, Responses};
 use crate::messages::internal::{
-    GetGameViewInternal, GetGameViewResponseInternal, InitGameRequestInternal,
-    InitGameResponseInternal, InitParticipantRequestInternal, InitParticipantResponseInternal,
-    LeaveParticipantInternal, SkipTurnInternal, SkipTurnResponseInternal, SubmitClueInternal,
-    SubmitClueResponseInternal, SubmitGuessInternal, SubmitGuessResponseInternal,
+    GameViewPushInternal, GetGameViewInternal, GetGameViewResponseInternal,
+    InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
+    InitParticipantResponseInternal, LeaveParticipantInternal, SkipTurnInternal,
+    SkipTurnResponseInternal, SubmitClueInternal, SubmitClueResponseInternal, SubmitGuessInternal,
+    SubmitGuessResponseInternal,
 };
 use crate::models::common::ParticipantId;
 pub struct MyWs {
@@ -393,6 +394,15 @@ impl Handler<GetGameViewResponseInternal> for MyWs {
             }
         }
 
+        Ok(true)
+    }
+}
+
+impl Handler<GameViewPushInternal> for MyWs {
+    type Result = Result<bool, std::io::Error>;
+
+    fn handle(&mut self, msg: GameViewPushInternal, ctx: &mut Self::Context) -> Self::Result {
+        ctx.text(serde_json::to_string(&Responses::GameViewPush { view: msg.view }).unwrap());
         Ok(true)
     }
 }

@@ -3,14 +3,15 @@ use actix::prelude::*;
 use rand::Rng;
 use std::io::{Error as IoError, ErrorKind};
 
+use crate::handlers::websocket::MyWs;
 use crate::messages::internal::{
-    GetGameViewInternal, GetGameViewResponseInternal, InitGameRequestInternal,
-    InitGameResponseInternal, InitParticipantRequestInternal, InitParticipantResponseInternal,
-    LeaveParticipantInternal, ParticipantJoinView, SkipTurnInternal, SkipTurnResponseInternal,
-    SubmitClueInternal, SubmitClueResponseInternal, SubmitGuessInternal,
-    SubmitGuessResponseInternal,
+    GameViewPushInternal, GetGameViewInternal, GetGameViewResponseInternal,
+    InitGameRequestInternal, InitGameResponseInternal, InitParticipantRequestInternal,
+    InitParticipantResponseInternal, LeaveParticipantInternal, ParticipantJoinView,
+    SkipTurnInternal, SkipTurnResponseInternal, SubmitClueInternal, SubmitClueResponseInternal,
+    SubmitGuessInternal, SubmitGuessResponseInternal,
 };
-use crate::models::common::{Game, GameState, Participant};
+use crate::models::common::{Game, GameState, Participant, ParticipantId};
 
 const MIN_GAME_ID: usize = 100_000_000;
 const MAX_GAME_ID_EXCLUSIVE: usize = 1_000_000_000;
@@ -33,9 +34,27 @@ fn generate_game_id(games: &[Game]) -> std::io::Result<usize> {
     }
 }
 
+type ClientConnection = (usize, ParticipantId, Addr<MyWs>);
+
 #[derive(Debug)]
 pub struct ServerActor {
     pub games: Vec<Game>,
+    pub connections: Vec<ClientConnection>,
+}
+
+fn broadcast_game_view(
+    connections: &[ClientConnection],
+    game: &Game,
+    exclude: Option<ParticipantId>,
+) {
+    for (game_id, participant_id, address) in connections {
+        if *game_id != game.id || Some(*participant_id) == exclude {
+            continue;
+        }
+        if let Ok(view) = game.view_for_participant(*participant_id) {
+            address.do_send(GameViewPushInternal { view });
+        }
+    }
 }
 
 impl Actor for ServerActor {
@@ -151,6 +170,8 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
             "{team_label} now has {online_count} online {:?} participant(s)",
             msg.part
         );
+        self.connections
+            .push((msg.game_id, participant_id, msg.address.clone()));
         msg.address.do_send(InitParticipantResponseInternal {
             join: Ok(ParticipantJoinView {
                 view: game.view_for(&msg.part),
@@ -159,6 +180,7 @@ impl Handler<InitParticipantRequestInternal> for ServerActor {
             part: msg.part,
             team_id: msg.team_id,
         });
+        broadcast_game_view(&self.connections, game, Some(participant_id));
 
         Ok(true)
     }
@@ -168,6 +190,9 @@ impl Handler<LeaveParticipantInternal> for ServerActor {
     type Result = ();
 
     fn handle(&mut self, msg: LeaveParticipantInternal, _: &mut Self::Context) {
+        self.connections.retain(|(game_id, participant_id, _)| {
+            *game_id != msg.game_id || *participant_id != msg.participant_id
+        });
         if let Some(game) = self.games.iter_mut().find(|game| game.id == msg.game_id)
             && game.mark_participant_offline(msg.participant_id)
         {
@@ -176,6 +201,7 @@ impl Handler<LeaveParticipantInternal> for ServerActor {
                 msg.participant_id.0,
                 msg.game_id
             );
+            broadcast_game_view(&self.connections, game, None);
         }
     }
 }
@@ -204,6 +230,7 @@ impl Handler<SubmitClueInternal> for ServerActor {
         msg.address.do_send(SubmitClueResponseInternal {
             result: Ok(game.view_for(&Participant::GameMaster)),
         });
+        broadcast_game_view(&self.connections, game, Some(msg.participant_id));
         Ok(true)
     }
 }
@@ -230,7 +257,11 @@ impl Handler<SubmitGuessInternal> for ServerActor {
                     .map(|view| (outcome, view))
                     .map_err(|err| IoError::new(ErrorKind::PermissionDenied, err.to_string()))
             });
+        let changed = result.is_ok();
         msg.address.do_send(SubmitGuessResponseInternal { result });
+        if changed {
+            broadcast_game_view(&self.connections, game, Some(msg.participant_id));
+        }
         Ok(true)
     }
 }
@@ -256,7 +287,11 @@ impl Handler<SkipTurnInternal> for ServerActor {
                 game.view_for_participant(msg.participant_id)
                     .map_err(|err| IoError::new(ErrorKind::PermissionDenied, err.to_string()))
             });
+        let changed = result.is_ok();
         msg.address.do_send(SkipTurnResponseInternal { result });
+        if changed {
+            broadcast_game_view(&self.connections, game, Some(msg.participant_id));
+        }
         Ok(true)
     }
 }
