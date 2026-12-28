@@ -84,6 +84,7 @@ type ServerMessage =
   | { type: 'SubmitGuessResponse'; payload: { outcome: GuessOutcome; view: GameView } }
   | { type: 'SkipTurnResponse'; payload: { view: GameView } }
   | { type: 'GetGameViewResponse'; payload: { view: GameView } }
+  | { type: 'GameViewPush'; payload: { view: GameView } }
   | { type: 'ErrorResponse'; payload: { text: string } }
   | { type: 'ServerNotice'; payload: { text: string } }
 
@@ -217,6 +218,9 @@ function App() {
             setView(message.payload.view)
             setBusy(false)
             break
+          case 'GameViewPush':
+            setView(message.payload.view)
+            break
           case 'SubmitGuessResponse':
             setView(message.payload.view)
             setLastOutcome(message.payload.outcome)
@@ -255,7 +259,7 @@ function App() {
         type: 'GetGameViewRequest',
         payload: { game_id: session.gameId },
       })
-    }, 2500)
+    }, 10000)
     return () => window.clearInterval(poll)
   }, [busy, connection, sendMessage, session])
 

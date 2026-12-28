@@ -87,3 +87,58 @@ it('names the winning team when an opponent finishes its cards', async () => {
     expect(cards[index].querySelector('.card-symbol')).toBeNull()
   }
 })
+
+it('updates the board immediately on a GameViewPush', async () => {
+  const { container } = render(<App />)
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  sockets[0].emit('open')
+
+  const baseView = {
+    game_id: 123456789,
+    board: { width: 2, height: 2, cards_per_team: 1, hardcore: false },
+    teams: [
+      { id: 0, color: 'Blue', score: 0 },
+      { id: 1, color: 'Red', score: 0 },
+    ],
+    online_counts: [],
+    shared_online_counts: { players: 1, game_masters: 1 },
+    turn_order: [0, 1],
+    next_team: 0,
+    current_turn: null,
+    fields: [
+      { index: 0, word: 'Stern', revealed: false, guessed: false },
+      { index: 1, word: 'Mond', revealed: false, guessed: false },
+      { index: 2, word: 'Nacht', revealed: false, guessed: false },
+      { index: 3, word: 'Dolch', revealed: false, guessed: false },
+    ],
+    phase: { InProgress: { active_team: 0 } },
+  }
+
+  sockets[0].emitMessage({
+    type: 'InitParticipantResponse',
+    payload: { game_id: 123456789, part: 'Player', team_id: null, view: baseView },
+  })
+  await waitFor(() => expect(container.querySelector('.board-grid')).not.toBeNull())
+
+  sockets[0].emitMessage({
+    type: 'GameViewPush',
+    payload: {
+      view: {
+        ...baseView,
+        teams: [
+          { id: 0, color: 'Blue', score: 0 },
+          { id: 1, color: 'Red', score: 1 },
+        ],
+        fields: baseView.fields.map((field) =>
+          field.index === 1
+            ? { ...field, assignment: { Team: 1 }, revealed: true, guessed: true }
+            : field,
+        ),
+      },
+    },
+  })
+
+  await waitFor(() => expect(container.querySelector('.board-card--red')).not.toBeNull())
+  expect(container.querySelector('.team-score')?.textContent).toBe('0')
+  expect(container.querySelectorAll('.team-score')[1].textContent).toBe('1')
+})
