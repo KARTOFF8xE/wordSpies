@@ -22,6 +22,8 @@ import {
 import type { CSSProperties, FormEvent } from 'react'
 import './App.css'
 
+type SymbolShape = 'diamond' | 'triangle' | 'circle' | 'square'
+
 type Participant = 'Player' | 'GameMaster'
 type Assignment = { Team: number } | 'Neutral' | 'Assassin'
 type GuessOutcome = 'Correct' | 'Incorrect' | 'Assassin' | 'Ignored'
@@ -106,6 +108,7 @@ interface ConfettiPiece {
   delay: number
   size: number
   color: string
+  shape: SymbolShape
 }
 
 const teamColors: Record<Team['color'], string> = {
@@ -122,18 +125,14 @@ const teamNames: Record<Team['color'], string> = {
   Yellow: 'Gelb',
 }
 
-const teamSymbols: Record<Team['color'], typeof Diamond> = {
-  Blue: Diamond,
-  Red: Triangle,
-  Green: Circle,
-  Yellow: Square,
-}
-
-const teamSymbolColors: Record<Team['color'], string> = {
-  Blue: '#244a8f',
-  Red: '#963128',
-  Green: '#146550',
-  Yellow: '#846018',
+const teamSymbols: Record<
+  Team['color'],
+  { Icon: typeof Diamond; shape: SymbolShape; color: string }
+> = {
+  Blue: { Icon: Diamond, shape: 'diamond', color: '#244a8f' },
+  Red: { Icon: Triangle, shape: 'triangle', color: '#963128' },
+  Green: { Icon: Circle, shape: 'circle', color: '#146550' },
+  Yellow: { Icon: Square, shape: 'square', color: '#846018' },
 }
 
 function teamName(color: Team['color']) {
@@ -341,8 +340,9 @@ function App() {
           fall: boardBottom,
           rot: (Math.random() - 0.5) * 720,
           delay: Math.random() * 260,
-          size: 5 + Math.random() * 5,
-          color: teamSymbolColors[team.color],
+          size: 7 + Math.random() * 5,
+          color: teamSymbols[team.color].color,
+          shape: teamSymbols[team.color].shape,
         })
       }
     }
@@ -689,7 +689,8 @@ function App() {
                   : team
                     ? team.color.toLowerCase()
                     : 'hidden'
-              const TeamSymbol = team ? teamSymbols[team.color] : null
+              const symbol = team ? teamSymbols[team.color] : null
+              const TeamSymbol = symbol?.Icon ?? null
               const canClick = isMyTurn && !field.revealed && !busy
               const endRevealed = isFinished && !field.guessed
               return (
@@ -705,7 +706,7 @@ function App() {
                   {revealRole && !endRevealed && (
                     <span
                       className={`card-symbol card-symbol--${cardClass}`}
-                      style={team ? { color: teamSymbolColors[team.color] } : undefined}
+                      style={symbol ? { color: symbol.color } : undefined}
                     >
                       {cardClass === 'assassin' ? (
                         <Flag size={14} />
@@ -725,13 +726,13 @@ function App() {
                 {confetti.map((piece) => (
                   <span
                     key={piece.id}
-                    className="confetti-piece"
+                    className={`confetti-piece confetti-piece--${piece.shape}`}
                     style={
                       {
                         left: piece.x,
                         top: piece.y,
                         width: piece.size,
-                        height: piece.size * 0.6,
+                        height: piece.size,
                         backgroundColor: piece.color,
                         '--dx': `${piece.dx}px`,
                         '--dy': `${piece.dy}px`,

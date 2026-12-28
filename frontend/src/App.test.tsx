@@ -82,6 +82,7 @@ it('shoots confetti in the winner color from the winning cards when the game fin
   await waitFor(() => expect(container.querySelectorAll('.confetti-piece')).toHaveLength(14))
   const pieces = Array.from(container.querySelectorAll<HTMLElement>('.confetti-piece'))
   for (const piece of pieces) {
+    expect(piece.classList.contains('confetti-piece--diamond')).toBe(true)
     expect(piece.style.backgroundColor).toBe('rgb(36, 74, 143)')
     const startY = Number.parseFloat(piece.style.top)
     const fallDistance = Number.parseFloat(piece.style.getPropertyValue('--dy-end'))
